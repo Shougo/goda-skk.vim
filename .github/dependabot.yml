@@ -10,6 +10,11 @@ multi-ecosystem-groups:
 updates:
   - package-ecosystem: gomod
     directory: /
+    # Our own modules also when they are indirect (an e2e module that only
+    # reads their directory); the others only when direct, as by default.
+    allow:
+      - dependency-type: direct
+      - dependency-name: github.com/Shougo/*
     patterns: ["*"]
     multi-ecosystem-group: dependencies
     schedule:
