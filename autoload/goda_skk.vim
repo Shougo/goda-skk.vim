@@ -8,7 +8,11 @@
 
 " The version of this Vim script that the binary goes with (ScriptVersion of
 " its Go side): goda.vim refuses a binary of another one, and says to build
-" it again. Bumped with it when they no longer work together.
+" it again. An update builds the binary again anyway (its sources are newer:
+" goda#outdated()), so it is bumped with ScriptVersion only when an older
+" binary would go wrong without saying so: a request or a function of this
+" script whose arguments or results changed, or a function removed. A new
+" method needs no bump: an older binary says "unknown method".
 let s:version = #{version: 6, module: 'github.com/Shougo/goda-skk.vim'}
 
 let g:goda_skk#enabled = v:false
