@@ -18,7 +18,8 @@ function! goda_skk#state_popup#enable() abort
   augroup goda_skk_state_popup
     autocmd!
     autocmd User goda-skk-handled,goda-skk-disable-post call s:update()
-    autocmd InsertEnter * call s:update()
+    " Not InsertEnter: mode() is still "n" there, and s:update() closes.
+    autocmd ModeChanged *:i call s:update()
     " A candidate of a completion inserted moves the cursor without
     " CursorMovedI (#18 of skkeleton.nvim). (Neovim does not change windows
     " in CompleteChanged: right after it.)
