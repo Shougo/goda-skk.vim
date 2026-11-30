@@ -1,16 +1,17 @@
 " A popup by the cursor that shows the mode and the phase in insert mode:
 " the labels of goda_skk#state_popup#config().
 
-let s:config = #{labels: {}, opts: {}}
+let s:config = #{labels: {}, highlights: {}, opts: {}}
 let s:win = -1
 let s:buf = -1
 
-" {config}: {labels: {phase: {mode: label}}, opts: options of popup_create()
-" (Vim) or nvim_open_win() (Neovim)}. The phases are those of
-" g:goda_skk#state; the label "latin" (not in a phase) is shown while the
-" input method is disabled.
+" {config}: {labels: {phase: {mode: label}}, highlights: {mode: group},
+" opts: options of popup_create() (Vim) or nvim_open_win() (Neovim)}. The
+" phases are those of g:goda_skk#state; the label "latin" (not in a phase) is
+" shown while the input method is disabled, and so is the highlight "latin".
 function! goda_skk#state_popup#config(config) abort
   let s:config.labels = get(a:config, 'labels', {})
+  let s:config.highlights = get(a:config, 'highlights', {})
   let s:config.opts = get(a:config, 'opts', {})
 endfunction
 
@@ -54,6 +55,14 @@ function! s:label() abort
   return get(get(s:config.labels, phase, {}), g:goda_skk#mode, '')
 endfunction
 
+" The highlight group of the mode, '' for none.
+function! s:highlight() abort
+  if !g:goda_skk#enabled || g:goda_skk#mode ==# ''
+    return get(s:config.highlights, 'latin', '')
+  endif
+  return get(s:config.highlights, g:goda_skk#mode, '')
+endfunction
+
 function! s:update() abort
   " After the keys of the event were typed: the cursor is where they left
   " it.
@@ -82,11 +91,22 @@ function! s:update() abort
     else
       let s:win = nvim_open_win(s:buf, v:false, opts)
     endif
+    let group = s:highlight()
+    call nvim_set_option_value('winhighlight',
+          \ group ==# '' ? '' : 'Normal:' . group . ',NormalFloat:' . group,
+          \ #{win: s:win})
   else
     let opts = extend(#{line: 'cursor+1', col: 'cursor'}, s:config.opts)
+    let group = s:highlight()
+    if group !=# ''
+      let opts.highlight = group
+    endif
     if s:win > 0 && index(popup_list(), s:win) >= 0
       call popup_settext(s:win, label)
       call popup_move(s:win, opts)
+      " popup_move() takes the position only. An empty 'wincolor' is the
+      " default (Pmenu).
+      call popup_setoptions(s:win, #{highlight: get(opts, 'highlight', '')})
     else
       let s:win = popup_create(label, opts)
     endif

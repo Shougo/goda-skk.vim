@@ -338,6 +338,11 @@ goda_skk#state_popup#config({config})          *goda_skk#state_popup#config()*
 			|g:goda_skk#state| and |g:goda_skk#mode|.  The label
 			"latin" (outside the phases) is shown while the input
 			method is disabled.
+		highlights
+			{mode: group}: the highlight group of the popup in
+			the mode, whatever the phase; "latin" while the input
+			method is disabled.  A mode not in it has the default
+			highlight (that of "highlight" in "opts" in Vim).
 		opts	The options of |popup_create()| (Vim) or
 			nvim_open_win() (Neovim); by default under the cursor.
 
@@ -376,6 +381,15 @@ For example: >vim
 	      \   opts: has('nvim') ? #{} : #{highlight: 'WildMenu'},
 	      \ })
 	call goda_skk#state_popup#enable()
+<
+A color for each mode, as the cursor colors of ddskk: >vim
+
+	highlight SkkHira guifg=#ffffff guibg=#8b3e2f
+	highlight SkkKata guifg=#ffffff guibg=#228b22
+	call goda_skk#state_popup#config(#{
+	      \   labels: #{input: #{hira: 'あ', kata: 'ア'}},
+	      \   highlights: #{hira: 'SkkHira', kata: 'SkkKata'},
+	      \ })
 <
 ==============================================================================
 CONFIGURATION                                                *goda-skk-config*

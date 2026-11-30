@@ -217,6 +217,14 @@ function! s:run() abort
   call feedkeys("i\<C-j>\<C-o>\<Cmd>let s:dummy = 1\<CR>"
         \ . "\<Cmd>let s:sp = [mode(), g:goda_skk#enabled, s:popup_lines()]\<CR>\<C-j>\<Esc>", 'xt')
   call s:check('state popup ctrl-o', s:sp, ['i', v:true, ['あ']])
+  " The highlight of the mode, which follows it ("q" to katakana).
+  call goda_skk#state_popup#config(#{labels: #{input: #{hira: 'あ', kata: 'ア'}},
+        \ highlights: #{hira: 'DiffAdd', kata: 'DiffChange'}})
+  %delete _
+  call feedkeys("i\<C-j>\<Cmd>let s:sp = s:popup_highlight()\<CR>"
+        \ . "q\<Cmd>let s:sp2 = [s:popup_lines(), s:popup_highlight()]\<CR>\<Esc>", 'xt')
+  call s:check('state popup highlight', s:sp, 'DiffAdd')
+  call s:check('state popup highlight kata', s:sp2, [['ア'], 'DiffChange'])
   call goda_skk#state_popup#disable()
 
   " The command line.
@@ -478,6 +486,16 @@ function! s:popup_col() abort
   endif
   let ids = popup_list()
   return empty(ids) ? 0 : popup_getpos(ids[0]).col
+endfunction
+
+" The highlight group of the popup, '' for the default.
+function! s:popup_highlight() abort
+  if has('nvim')
+    let wins = filter(nvim_list_wins(), 'nvim_win_get_config(v:val).relative !=# ""')
+    return empty(wins) ? '' : matchstr(nvim_get_option_value('winhighlight', #{win: wins[0]}), '^Normal:\zs[^,]*')
+  endif
+  let ids = popup_list()
+  return empty(ids) ? '' : popup_getoptions(ids[0]).highlight
 endfunction
 
 function! s:popup_lines() abort
