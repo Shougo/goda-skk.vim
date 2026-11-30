@@ -205,6 +205,18 @@ function! s:run() abort
         \ . "\<Cmd>let s:sp = [mode(), g:goda_skk#enabled, s:popup_lines()]\<CR>\<Esc>", 'xt')
   call s:check('replace mode', s:sp, ['R', v:false, []])
   call s:check('replace mode line', getline(1), 'かna')
+  " Entering insert mode with the input method disabled: the label "latin"
+  " at once, before the cursor moves.
+  call goda_skk#state_popup#config(#{labels: #{latin: 'A'}})
+  %delete _
+  call feedkeys("i\<Cmd>let s:sp = s:popup_lines()\<CR>\<Esc>", 'xt')
+  call s:check('state popup insert enter', s:sp, ['A'])
+  " Back from a command of <C-o> with the input method enabled.
+  call goda_skk#state_popup#config(#{labels: #{input: #{hira: 'あ'}}})
+  %delete _
+  call feedkeys("i\<C-j>\<C-o>\<Cmd>let s:dummy = 1\<CR>"
+        \ . "\<Cmd>let s:sp = [mode(), g:goda_skk#enabled, s:popup_lines()]\<CR>\<C-j>\<Esc>", 'xt')
+  call s:check('state popup ctrl-o', s:sp, ['i', v:true, ['あ']])
   " The highlight of the mode, which follows it ("q" to katakana).
   call goda_skk#state_popup#config(#{labels: #{input: #{hira: 'あ', kata: 'ア'}},
         \ highlights: #{hira: 'DiffAdd', kata: 'DiffChange'}})
