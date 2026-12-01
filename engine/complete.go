@@ -51,16 +51,10 @@ func (p *Plugin) Reading() (Reading, bool) {
 // learned of the reading) comes before the others, so that a reading
 // learned does not bring up all its candidates (#27 of skkeleton).
 func (p *Plugin) Complete(ctx context.Context, r Reading) []Completion {
+	// Made here, not returned by functions, they stay on the stack.
 	prefixes := []string{r.Kana}
 	if r.Feed != "" {
-		prefixes = nil
-		seen := map[string]bool{}
-		for _, rule := range p.cfg.KanaTable.withPrefix(r.Feed) {
-			if rule.Kana != "" && !seen[rule.Kana] {
-				seen[rule.Kana] = true
-				prefixes = append(prefixes, r.Kana+rule.Kana)
-			}
-		}
+		prefixes = p.feedPrefixes(r)
 	}
 	if len(prefixes) == 0 || r.Kana == "" && r.Feed == "" {
 		return nil
@@ -68,27 +62,8 @@ func (p *Plugin) Complete(ctx context.Context, r Reading) []Completion {
 	entries := p.lib.complete(ctx, prefixes)
 	// learned: how recently each reading of the user dictionary was.
 	learned := map[string]int64{}
-	if u := p.lib.user; u != nil {
-		for _, e := range entries {
-			if at, ok := u.recency(e.Word); ok {
-				learned[e.Word] = at
-			}
-		}
-	}
-	slices.SortStableFunc(entries, func(a, b Entry) int {
-		aa, aok := learned[a.Word]
-		ba, bok := learned[b.Word]
-		switch {
-		case aok != bok:
-			if aok {
-				return -1
-			}
-			return 1
-		case aok:
-			return cmp.Compare(ba, aa)
-		}
-		return strings.Compare(a.Word, b.Word)
-	})
+	p.lib.recency(learned, entries)
+	sortByRecency(entries, learned)
 	var out []Completion
 	for _, e := range entries {
 		if _, ok := learned[e.Word]; ok && len(e.Candidates) > 0 {
@@ -105,6 +80,51 @@ func (p *Plugin) Complete(ctx context.Context, r Reading) []Completion {
 		}
 	}
 	return out
+}
+
+// feedPrefixes is the beginnings of the readings that r completes, with a
+// feed: its kana, with that of each rule its feed can still become.
+func (p *Plugin) feedPrefixes(r Reading) []string {
+	var prefixes []string
+	seen := map[string]bool{}
+	for _, rule := range p.cfg.KanaTable.withPrefix(r.Feed) {
+		if rule.Kana != "" && !seen[rule.Kana] {
+			seen[rule.Kana] = true
+			prefixes = append(prefixes, r.Kana+rule.Kana)
+		}
+	}
+	return prefixes
+}
+
+// recency puts in learned how recently each reading of entries was
+// learned in the user dictionary (none for a reading not learned).
+func (l *library) recency(learned map[string]int64, entries []Entry) {
+	if u := l.user; u != nil {
+		for _, e := range entries {
+			if at, ok := u.recency(e.Word); ok {
+				learned[e.Word] = at
+			}
+		}
+	}
+}
+
+// sortByRecency sorts entries: those learned first, the latest first, the
+// others after, by reading.
+func sortByRecency(entries []Entry, learned map[string]int64) {
+	slices.SortStableFunc(entries, func(a, b Entry) int {
+		aa, aok := learned[a.Word]
+		ba, bok := learned[b.Word]
+		switch {
+		case aok != bok:
+			if aok {
+				return -1
+			}
+			return 1
+		case aok:
+			return cmp.Compare(ba, aa)
+		}
+		return strings.Compare(a.Word, b.Word)
+	})
 }
 
 // OkuriCompletion is a candidate with okurigana for the reading typed: the

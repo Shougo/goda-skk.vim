@@ -485,12 +485,9 @@ func (l *library) complete(ctx context.Context, prefixes []string) []Entry {
 	if l.user != nil {
 		l.user.reload()
 	}
-	byWord := map[string]int{}
+	// out is not in m: m stays on the stack.
 	var out []Entry
-	// seen and learned: the words, by reading, a dictionary gave (their
-	// index in the candidates), and one that is not NoLearn gave.
-	seen := map[[2]string]int{}
-	learned := map[[2]string]bool{}
+	m := entryMerge{byWord: map[string]int{}, seen: map[[2]string]int{}, learned: map[[2]string]bool{}}
 	for _, d := range l.all() {
 		d, opt := unwrap(d)
 		if (opt.fallback && len(out) > 0) || skipped(d, opt) {
@@ -500,42 +497,12 @@ func (l *library) complete(ctx context.Context, prefixes []string) []Entry {
 			es, err := d.Complete(ctx, p)
 			l.report(err)
 			for _, e := range es {
-				i, ok := byWord[e.Word]
-				if !ok {
-					byWord[e.Word] = len(out)
-					out = append(out, Entry{Word: e.Word})
-					i = len(out) - 1
-				}
-				for _, c := range e.Candidates {
-					c = normalizeCandidate(c)
-					if _, ok := stemTag(c); ok {
-						continue
-					}
-					k := [2]string{e.Word, candidateWord(c)}
-					if !opt.noLearn {
-						learned[k] = true
-					}
-					if j, ok := seen[k]; !ok {
-						seen[k] = len(out[i].Candidates)
-						out[i].Candidates = append(out[i].Candidates, c)
-					} else {
-						out[i].Candidates[j] = annotated(out[i].Candidates[j], c)
-					}
-				}
+				out = m.add(out, e, opt.noLearn)
 			}
 		}
 	}
 	for _, e := range out {
-		var unlearned map[string]bool
-		for _, c := range e.Candidates {
-			if w := candidateWord(c); !learned[[2]string{e.Word, w}] {
-				if unlearned == nil {
-					unlearned = map[string]bool{}
-				}
-				unlearned[w] = true
-			}
-		}
-		l.remember(OkuriNasi, e.Word, unlearned, false)
+		l.remember(OkuriNasi, e.Word, m.unlearned(e), false)
 	}
 	// The readings of stems only (a conjugation dictionary) complete
 	// nothing.
@@ -545,6 +512,59 @@ func (l *library) complete(ctx context.Context, prefixes []string) []Entry {
 	}
 	slices.SortStableFunc(out, func(a, b Entry) int { return strings.Compare(a.Word, b.Word) })
 	return out
+}
+
+// entryMerge merges the entries of the dictionaries by reading, each word
+// of a reading once, into the entries out of add.
+type entryMerge struct {
+	// byWord: the index in out of each reading.
+	byWord map[string]int
+	// seen and learned: the words, by reading, a dictionary gave (their
+	// index in the candidates), and one that is not NoLearn gave.
+	seen    map[[2]string]int
+	learned map[[2]string]bool
+}
+
+// add merges e, of a dictionary that is NoLearn with noLearn, into out.
+func (m *entryMerge) add(out []Entry, e Entry, noLearn bool) []Entry {
+	i, ok := m.byWord[e.Word]
+	if !ok {
+		m.byWord[e.Word] = len(out)
+		out = append(out, Entry{Word: e.Word})
+		i = len(out) - 1
+	}
+	for _, c := range e.Candidates {
+		c = normalizeCandidate(c)
+		if _, ok := stemTag(c); ok {
+			continue
+		}
+		k := [2]string{e.Word, candidateWord(c)}
+		if !noLearn {
+			m.learned[k] = true
+		}
+		if j, ok := m.seen[k]; !ok {
+			m.seen[k] = len(out[i].Candidates)
+			out[i].Candidates = append(out[i].Candidates, c)
+		} else {
+			out[i].Candidates[j] = annotated(out[i].Candidates[j], c)
+		}
+	}
+	return out
+}
+
+// unlearned is the words of e that only NoLearn dictionaries gave (nil:
+// none).
+func (m *entryMerge) unlearned(e Entry) map[string]bool {
+	var unlearned map[string]bool
+	for _, c := range e.Candidates {
+		if w := candidateWord(c); !m.learned[[2]string{e.Word, w}] {
+			if unlearned == nil {
+				unlearned = map[string]bool{}
+			}
+			unlearned[w] = true
+		}
+	}
+	return unlearned
 }
 
 func (l *library) report(err error) {

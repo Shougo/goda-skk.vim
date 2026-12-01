@@ -103,6 +103,19 @@ var Defaults = Config{
 // fill returns c with the defaults filled in, or an error for an invalid
 // setting.
 func (c Config) fill() (Config, error) {
+	c.fillDefaults()
+	if c.MaxLearnLength < 0 {
+		return c, fmt.Errorf("MaxLearnLength must not be negative: %d", c.MaxLearnLength)
+	}
+	if err := c.checkSelectCandidateKeys(); err != nil {
+		return c, err
+	}
+	c.LowercaseMap = maps.Clone(c.LowercaseMap)
+	return c, c.checkFunctions()
+}
+
+// fillDefaults sets what is not set to its default.
+func (c *Config) fillDefaults() {
 	if c.KanaTable == nil {
 		c.KanaTable = RomTable
 	}
@@ -124,41 +137,47 @@ func (c Config) fill() (Config, error) {
 	if c.ShowCandidatesCount == nil || *c.ShowCandidatesCount < 0 {
 		c.ShowCandidatesCount = new(*Defaults.ShowCandidatesCount)
 	}
-	if c.MaxLearnLength < 0 {
-		return c, fmt.Errorf("MaxLearnLength must not be negative: %d", c.MaxLearnLength)
-	}
 	if c.SelectCandidateKeys == "" {
 		c.SelectCandidateKeys = Defaults.SelectCandidateKeys
-	}
-	keys := map[rune]bool{}
-	for _, r := range c.SelectCandidateKeys {
-		keys[r] = true
-	}
-	if utf8.RuneCountInString(c.SelectCandidateKeys) != 7 || len(keys) != 7 {
-		return c, fmt.Errorf("SelectCandidateKeys must be 7 distinct characters: %q", c.SelectCandidateKeys)
 	}
 	for _, p := range []**bool{&c.ImmediatelyCancel, &c.ImmediatelyOkuriConvert, &c.SetUndoPoint, &c.SahenConvert, &c.ShowAnnotation} {
 		if *p == nil {
 			*p = new(true)
 		}
 	}
-	c.LowercaseMap = maps.Clone(c.LowercaseMap)
+}
+
+// checkSelectCandidateKeys: a key for each of the 7 candidates shown.
+func (c *Config) checkSelectCandidateKeys() error {
+	keys := map[rune]bool{}
+	for _, r := range c.SelectCandidateKeys {
+		keys[r] = true
+	}
+	if utf8.RuneCountInString(c.SelectCandidateKeys) != 7 || len(keys) != 7 {
+		return fmt.Errorf("SelectCandidateKeys must be 7 distinct characters: %q", c.SelectCandidateKeys)
+	}
+	return nil
+}
+
+// checkFunctions: the functions of Keymaps and of the kana tables must
+// be known, and Keymaps for a state of them.
+func (c *Config) checkFunctions() error {
 	for st, m := range c.Keymaps {
 		if st != "input" && st != "henkan" {
-			return c, fmt.Errorf("Keymaps: unknown state %q (input or henkan)", st)
+			return fmt.Errorf("Keymaps: unknown state %q (input or henkan)", st)
 		}
 		for key, fn := range m {
 			if fn != "" && functions[fn] == nil {
-				return c, fmt.Errorf("Keymaps[%q][%q]: unknown function %q", st, key, fn)
+				return fmt.Errorf("Keymaps[%q][%q]: unknown function %q", st, key, fn)
 			}
 		}
 	}
 	for _, t := range []*KanaTable{c.KanaTable, c.ZenkakuTable} {
 		for _, r := range t.rules {
 			if r.Func != "" && functions[r.Func] == nil {
-				return c, fmt.Errorf("kana table: %q: unknown function %q", r.From, r.Func)
+				return fmt.Errorf("kana table: %q: unknown function %q", r.From, r.Func)
 			}
 		}
 	}
-	return c, nil
+	return nil
 }
