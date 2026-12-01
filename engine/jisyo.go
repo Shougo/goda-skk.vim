@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"unicode/utf8"
+	"unsafe"
 
 	"golang.org/x/text/encoding/japanese"
 )
@@ -53,6 +54,9 @@ func parseJisyo(text string, lines bool) *jisyo {
 	j := newJisyo()
 	var cur map[string][]string
 	ari := false
+	// words: the okuri-nasi readings in the order of their lines, sorted
+	// already in a dictionary file (index sorts the readings of the map).
+	var words []string
 	for line := range strings.SplitSeq(text, "\n") {
 		line = strings.TrimSuffix(line, "\r")
 		switch line {
@@ -81,14 +85,22 @@ func parseJisyo(text string, lines bool) *jisyo {
 				}
 			}
 			cands = prev
-		} else if lines && ari {
-			j.ariLines = append(j.ariLines, word)
-		} else if lines {
-			j.nasiLines = append(j.nasiLines, word)
+		} else if ari {
+			if lines {
+				j.ariLines = append(j.ariLines, word)
+			}
+		} else {
+			words = append(words, word)
+			if lines {
+				j.nasiLines = append(j.nasiLines, word)
+			}
 		}
 		cur[word] = cands
 	}
-	j.index()
+	if !slices.IsSorted(words) {
+		slices.Sort(words)
+	}
+	j.words = words
 	return j
 }
 
@@ -272,11 +284,11 @@ func (j *jisyo) complete(prefix string) []Entry {
 func decode(b []byte, encoding string) (string, error) {
 	switch strings.ToLower(strings.ReplaceAll(encoding, "_", "-")) {
 	case "utf-8", "utf8":
-		return string(b), nil
+		return bytesString(b), nil
 	case "euc-jp", "eucjp":
 	case "":
 		if utf8.Valid(b) {
-			return string(b), nil
+			return bytesString(b), nil
 		}
 	default:
 		return "", fmt.Errorf("unsupported encoding %q (euc-jp or utf-8)", encoding)
@@ -289,6 +301,12 @@ func decode(b []byte, encoding string) (string, error) {
 	// (U+FF5E); SKK means the wave dash (U+301C), which is what is typed
 	// ("z-").
 	return string(bytes.ReplaceAll(out, []byte("～"), []byte("〜"))), nil
+}
+
+// bytesString is b as a string, without a copy (a dictionary file is tens
+// of MB): b must not change after it.
+func bytesString(b []byte) string {
+	return unsafe.String(unsafe.SliceData(b), len(b))
 }
 
 // Jisyo is a dictionary file in the SKK format (SKK-JISYO.L, say), read

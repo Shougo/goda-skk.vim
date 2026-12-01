@@ -66,6 +66,20 @@ func TestParseJisyo(t *testing.T) {
 	}
 }
 
+// The readings completed are sorted and once each, the lines of the file
+// sorted or not.
+func TestJisyoWords(t *testing.T) {
+	for _, text := range []string{
+		"かい /貝/\nかう /買う/\nかえ /替え/\n",
+		"かえ /替え/\nかい /貝/\nかう /買う/\nかい /解/\n",
+	} {
+		j := parseJisyo(okuriAriMarker+"\nかr /借/\n"+okuriNasiMarker+"\n"+text, false)
+		if want := []string{"かい", "かう", "かえ"}; !slices.Equal(j.words, want) {
+			t.Errorf("%q: %q, want %q", text, j.words, want)
+		}
+	}
+}
+
 func TestJisyoEncodings(t *testing.T) {
 	dir := t.TempDir()
 	text := okuriNasiMarker + "\nから /〜/\nかんじ /漢字/\n"
