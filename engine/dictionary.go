@@ -264,171 +264,219 @@ func (l *library) lookupBlocks(ctx context.Context, word, okuri string) []string
 // lookupWith is lookupOkuri, okuri for the okuri blocks only with
 // blocksOnly.
 func (l *library) lookupWith(ctx context.Context, typ HenkanType, word, okuri string, blocksOnly bool, before func() string) []string {
-	// typed: the okurigana for the dictionaries that convert with it.
-	typed := okuri
+	q := lookupQuery{l: l, typ: typ, word: word, okuri: okuri, typed: okuri, before: before,
+		seen: map[string]int{}, learned: map[string]bool{}}
 	if blocksOnly {
-		typed = ""
+		q.typed = ""
 	}
 	if l.user != nil {
 		l.user.reload()
 	}
-	var trace *lookupTrace
 	if l.tracing && !blocksOnly {
-		trace = &lookupTrace{sources: map[string][]string{}, times: map[string]float64{}, context: -1}
-	}
-	// name: that of the dictionary looked up, for trace.
-	name := ""
-	var out []string
-	// seen: the index in out of each word.
-	seen := map[string]int{}
-	// learned: the words a dictionary that is not NoLearn gave.
-	learned := map[string]bool{}
-	add := func(cs []string, noLearn bool) {
-		for _, c := range cs {
-			// As the user dictionary writes it: the same candidate of
-			// another dictionary is the same.
-			c = normalizeCandidate(c)
-			if _, ok := stemTag(c); ok && typ == OkuriNasi {
-				// A stem of a conjugation dictionary: no word of its
-				// own (lookupConjugated).
-				continue
-			}
-			w := candidateWord(c)
-			if trace != nil && !slices.Contains(trace.sources[w], name) {
-				trace.sources[w] = append(trace.sources[w], name)
-			}
-			if !noLearn {
-				learned[w] = true
-			}
-			if i, ok := seen[w]; !ok {
-				seen[w] = len(out)
-				out = append(out, c)
-			} else {
-				out[i] = annotated(out[i], c)
-			}
-		}
-	}
-	// The text before the reading may ask Vim (getbufline()): not for a
-	// conversion that looks up no ContextDictionary (engine.Fallback).
-	var text *string
-	beforeText := func() string {
-		if text == nil {
-			s := ""
-			if before != nil {
-				s = before()
-			}
-			text = &s
-		}
-		return *text
-	}
-	// preferred: the first word of a Prefer dictionary, with the text.
-	preferred := ""
-	prefer := func(cs []string, opt option, sure bool) {
-		if opt.prefer && sure && preferred == "" && len(cs) > 0 && beforeText() != "" {
-			preferred = candidateWord(normalizeCandidate(cs[0]))
-		}
+		q.trace = &lookupTrace{sources: map[string][]string{}, times: map[string]float64{}, context: -1}
 	}
 	pattern := numberWord(word)
+	for i, d := range l.all() {
+		if i == 1 && l.user != nil {
+			q.learnedFirst = len(q.out) > 0
+		}
+		d, opt := unwrap(d)
+		if (opt.fallback && len(q.out) > 0) || skipped(d, opt) {
+			continue
+		}
+		q.lookupIn(ctx, dictionaryName(i, d), d, opt, pattern)
+	}
+	q.lookupInflected(ctx)
+	q.putPreferredFirst()
+	// Pinned and demoted, whatever the dictionaries, the order learned and
+	// Prefer say.
+	q.out = l.order.apply(typ, word, q.out)
+	l.remember(typ, word, q.unlearned(), true)
+	q.finishTrace()
+	return q.out
+}
+
+// lookupQuery is one lookup of lookupWith: the candidates found so far in
+// the dictionaries, in order.
+type lookupQuery struct {
+	l     *library
+	typ   HenkanType
+	word  string
+	okuri string
+	// typed: the okurigana for the dictionaries that convert with it.
+	typed  string
+	before func() string
+	// text: the text before the reading, once asked (beforeText).
+	text  *string
+	trace *lookupTrace
+	// name: that of the dictionary looked up, for trace.
+	name string
+	out  []string
+	// seen: the index in out of each word.
+	seen map[string]int
+	// learned: the words a dictionary that is not NoLearn gave.
+	learned map[string]bool
+	// preferred: the first word of a Prefer dictionary, with the text.
+	preferred string
 	// learnedFirst: the first candidate is the user dictionary's, learned:
 	// Prefer does not take its place (a homophone chosen by the text before
 	// was wrong where it did).
-	learnedFirst := false
-	for i, d := range l.all() {
-		if i == 1 && l.user != nil {
-			learnedFirst = len(out) > 0
-		}
-		d, opt := unwrap(d)
-		if (opt.fallback && len(out) > 0) || skipped(d, opt) {
+	learnedFirst bool
+	// sure: the dictionary looked up is sure of its first candidate for
+	// word.
+	sure bool
+}
+
+// add puts the candidates cs of a dictionary after those found, each word
+// once.
+func (q *lookupQuery) add(cs []string, noLearn bool) {
+	for _, c := range cs {
+		// As the user dictionary writes it: the same candidate of
+		// another dictionary is the same.
+		c = normalizeCandidate(c)
+		if _, ok := stemTag(c); ok && q.typ == OkuriNasi {
+			// A stem of a conjugation dictionary: no word of its
+			// own (lookupConjugated).
 			continue
 		}
-		name = dictionaryName(i, d)
-		start := time.Now()
-		find := d.Lookup
-		// sure: the dictionary is sure of its first candidate for word.
-		sure := true
-		if sd, ok := d.(SureDictionary); ok && opt.prefer {
-			find = func(ctx context.Context, typ HenkanType, w string) ([]string, error) {
-				o := ""
-				if typ == OkuriAri {
-					o = typed
-				}
-				cs, s, err := sd.LookupSure(ctx, typ, w, o, beforeText())
-				if w == word {
-					sure = s
-				}
-				return cs, err
-			}
-		} else if od, ok := d.(OkuriDictionary); ok && typ == OkuriAri && typed != "" {
-			find = func(ctx context.Context, _ HenkanType, word string) ([]string, error) {
-				return od.LookupOkuri(ctx, word, typed, beforeText())
-			}
-		} else if bd, ok := d.(blockDictionary); ok && typ == OkuriAri && okuri != "" {
-			find = func(ctx context.Context, _ HenkanType, word string) ([]string, error) {
-				return bd.lookupOkuri(ctx, word, okuri)
-			}
-		} else if cd, ok := d.(ContextDictionary); ok {
-			find = func(ctx context.Context, typ HenkanType, word string) ([]string, error) {
-				return cd.LookupContext(ctx, typ, word, beforeText())
-			}
+		w := candidateWord(c)
+		if q.trace != nil && !slices.Contains(q.trace.sources[w], q.name) {
+			q.trace.sources[w] = append(q.trace.sources[w], q.name)
 		}
-		if pattern != word {
-			// The entries of the digits as typed come first, then those of
-			// "#", converted.
-			cs, err := find(ctx, typ, word)
-			l.report(err)
-			ps, err := find(ctx, typ, pattern)
-			l.report(err)
-			for _, p := range ps {
-				cs = append(cs, convertNumber(p, word))
-			}
-			trace.took(name, start)
-			add(cs, opt.noLearn)
-			prefer(cs, opt, sure)
-			continue
+		if !noLearn {
+			q.learned[w] = true
 		}
-		cs, err := find(ctx, typ, word)
-		l.report(err)
-		trace.took(name, start)
-		add(cs, opt.noLearn)
-		prefer(cs, opt, sure)
-	}
-	if stem, ok := sahenStem(typ, word, okuri); ok && l.sahen {
-		name = "sahen"
-		add(l.lookupSahen(ctx, stem), false)
-	}
-	if typ == OkuriAri && okuri != "" {
-		name = "conjugation"
-		add(l.lookupConjugated(ctx, word, okuri), false)
-	}
-	if i, ok := seen[preferred]; ok && i > 0 && !learnedFirst {
-		if trace != nil {
-			trace.first, trace.preferred = candidateWord(out[0]), preferred
+		if i, ok := q.seen[w]; !ok {
+			q.seen[w] = len(q.out)
+			q.out = append(q.out, c)
+		} else {
+			q.out[i] = annotated(q.out[i], c)
 		}
-		c := out[i]
-		copy(out[1:i+1], out[:i])
-		out[0] = c
 	}
-	// Pinned and demoted, whatever the dictionaries, the order learned and
-	// Prefer say.
-	out = l.order.apply(typ, word, out)
+}
+
+// beforeText is the text before the reading. It may ask Vim
+// (getbufline()): not for a conversion that looks up no ContextDictionary
+// (engine.Fallback).
+func (q *lookupQuery) beforeText() string {
+	if q.text == nil {
+		s := ""
+		if q.before != nil {
+			s = q.before()
+		}
+		q.text = &s
+	}
+	return *q.text
+}
+
+// prefer remembers the first of cs of a Prefer dictionary.
+func (q *lookupQuery) prefer(cs []string, opt option) {
+	if opt.prefer && q.sure && q.preferred == "" && len(cs) > 0 && q.beforeText() != "" {
+		q.preferred = candidateWord(normalizeCandidate(cs[0]))
+	}
+}
+
+// find looks up w in d: with the okurigana or the text before, as d can.
+func (q *lookupQuery) find(ctx context.Context, d Dictionary, opt option, w string) ([]string, error) {
+	if sd, ok := d.(SureDictionary); ok && opt.prefer {
+		o := ""
+		if q.typ == OkuriAri {
+			o = q.typed
+		}
+		cs, sure, err := sd.LookupSure(ctx, q.typ, w, o, q.beforeText())
+		if w == q.word {
+			q.sure = sure
+		}
+		return cs, err
+	}
+	if od, ok := d.(OkuriDictionary); ok && q.typ == OkuriAri && q.typed != "" {
+		return od.LookupOkuri(ctx, w, q.typed, q.beforeText())
+	}
+	if bd, ok := d.(blockDictionary); ok && q.typ == OkuriAri && q.okuri != "" {
+		return bd.lookupOkuri(ctx, w, q.okuri)
+	}
+	if cd, ok := d.(ContextDictionary); ok {
+		return cd.LookupContext(ctx, q.typ, w, q.beforeText())
+	}
+	return d.Lookup(ctx, q.typ, w)
+}
+
+// lookupIn adds the candidates of the dictionary d (name): those of word,
+// then, for a word with digits, those of its pattern (see numberWord),
+// converted.
+func (q *lookupQuery) lookupIn(ctx context.Context, name string, d Dictionary, opt option, pattern string) {
+	q.name = name
+	start := time.Now()
+	q.sure = true
+	cs, err := q.find(ctx, d, opt, q.word)
+	q.l.report(err)
+	if pattern != q.word {
+		// The entries of the digits as typed come first, then those of
+		// "#", converted.
+		ps, err := q.find(ctx, d, opt, pattern)
+		q.l.report(err)
+		for _, p := range ps {
+			cs = append(cs, convertNumber(p, q.word))
+		}
+	}
+	q.trace.took(name, start)
+	q.add(cs, opt.noLearn)
+	q.prefer(cs, opt)
+}
+
+// lookupInflected adds the candidates made of others: a sahen verb of its
+// stem, a word of its conjugation.
+func (q *lookupQuery) lookupInflected(ctx context.Context) {
+	if stem, ok := sahenStem(q.typ, q.word, q.okuri); ok && q.l.sahen {
+		q.name = "sahen"
+		q.add(q.l.lookupSahen(ctx, stem), false)
+	}
+	if q.typ == OkuriAri && q.okuri != "" {
+		q.name = "conjugation"
+		q.add(q.l.lookupConjugated(ctx, q.word, q.okuri), false)
+	}
+}
+
+// finishTrace keeps the trace of the lookup, if traced.
+func (q *lookupQuery) finishTrace() {
+	if q.trace == nil {
+		return
+	}
+	q.trace.count = len(q.out)
+	if q.text != nil {
+		q.trace.context = utf8.RuneCountInString(*q.text)
+	}
+	q.l.trace = q.trace
+}
+
+// putPreferredFirst moves the word preferred to the top, unless the user
+// dictionary learned the first.
+func (q *lookupQuery) putPreferredFirst() {
+	i, ok := q.seen[q.preferred]
+	if !ok || i == 0 || q.learnedFirst {
+		return
+	}
+	if q.trace != nil {
+		q.trace.first, q.trace.preferred = candidateWord(q.out[0]), q.preferred
+	}
+	c := q.out[i]
+	copy(q.out[1:i+1], q.out[:i])
+	q.out[0] = c
+}
+
+// unlearned is the words found that no dictionary to learn gave (nil:
+// none).
+func (q *lookupQuery) unlearned() map[string]bool {
 	var unlearned map[string]bool
-	for _, c := range out {
-		if w := candidateWord(c); !learned[w] {
+	for _, c := range q.out {
+		if w := candidateWord(c); !q.learned[w] {
 			if unlearned == nil {
 				unlearned = map[string]bool{}
 			}
 			unlearned[w] = true
 		}
 	}
-	l.remember(typ, word, unlearned, true)
-	if trace != nil {
-		trace.count = len(out)
-		if text != nil {
-			trace.context = utf8.RuneCountInString(*text)
-		}
-		l.trace = trace
-	}
-	return out
+	return unlearned
 }
 
 // complete returns the entries whose reading starts with one of prefixes,

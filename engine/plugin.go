@@ -279,8 +279,7 @@ func (p *Plugin) run(ctx context.Context, h sdk.Host, fn string, keys []string, 
 	}
 	// Only now is it known where the last conversion was typed.
 	resolved := c.resolvePendingKakutei()
-	if st.PumVisible && fn == "handleKey" && len(keys) == 1 && st.Selected >= 0 && st.CanCancel &&
-		c.pre.current != "" && keyFunction(c, keys[0]) == "cancel" {
+	if p.cancelsCompletion(fn, keys, st) {
 		// <C-g> on an item inserted over the reading cancels the
 		// completion, not the reading, which comes back to be typed
 		// again (#6). Before the check below: the item is not the
@@ -289,35 +288,100 @@ func (p *Plugin) run(ctx context.Context, h sdk.Host, fn string, keys []string, 
 		res.CompletionCancel = true
 		return res, nil
 	}
-	// The buffer is not what the pre-edit says (a completion changed it,
-	// or the cursor moved): start over from there.
-	if st.Mode != "t" && !strings.HasSuffix(st.PrevInput, c.text()) {
-		if !resolved {
-			c.invalidateKakutei()
-		}
-		p.stale, p.staleText = c.pre.current, c.bareText()
-		// A registration in it is given up too (something typed that is
-		// not a mapped key, pasted).
-		c.regs = nil
+	p.startOverIfChanged(st, resolved)
+	fn, res, done := p.switchEnabled(ctx, h, fn, keys, st, enabled)
+	if done {
+		return res, nil
+	}
+	if res, ok := p.runEdit(fn, keys); ok {
+		return res, nil
+	}
+	if p.confirmsCompletion(fn, keys, st) {
+		// <CR> accepts the completion.
 		c.resetState(true, false)
 		c.pre.output("")
-		if st.PumVisible {
-			p.startedOver = true
-			c.undo.typedOn = &strings.Builder{}
-		}
+		res := p.result("")
+		res.CompletionConfirm = true
+		return res, nil
 	}
+	before := c.mode
+	// reading: a reading is typed (▽), which the completion completes.
+	reading := c.state.kind == stateInput && c.state.mode != modeDirect
+	if err := p.apply(fn, keys); err != nil {
+		return Result{}, err
+	}
+	p.showChoosing()
+	out := c.output()
+	if out == "" && before != c.mode {
+		// Something to feed, so that the mode shown is redrawn.
+		out = " \b"
+	}
+	res = p.result(out)
+	if st.PumVisible && reading &&
+		c.state.kind == stateInput && c.state.mode == modeDirect {
+		res.CompletionClose = true
+	}
+	res.Registering = c.registering()
+	return res, nil
+}
+
+// cancelsCompletion is whether the key (a single one) cancels the item of
+// the completion selected over the pre-edit.
+func (p *Plugin) cancelsCompletion(fn string, keys []string, st Status) bool {
+	return st.PumVisible && fn == "handleKey" && len(keys) == 1 && st.Selected >= 0 && st.CanCancel &&
+		p.c.pre.current != "" && keyFunction(p.c, keys[0]) == "cancel"
+}
+
+// confirmsCompletion is whether the keys (<CR>) accept the item of the
+// completion selected (eggLikeNewline).
+func (p *Plugin) confirmsCompletion(fn string, keys []string, st Status) bool {
+	return st.PumVisible && fn == "handleKey" && strings.Join(keys, "") == "<cr>" &&
+		st.Selected >= 0 && p.cfg.EggLikeNewline && st.CanConfirm
+}
+
+// startOverIfChanged starts over from the buffer if it is not what the
+// pre-edit says (a completion changed it, or the cursor moved). resolved
+// is whether the last conversion was resolved just now.
+func (p *Plugin) startOverIfChanged(st Status, resolved bool) {
+	c := p.c
+	if st.Mode == "t" || strings.HasSuffix(st.PrevInput, c.text()) {
+		return
+	}
+	if !resolved {
+		c.invalidateKakutei()
+	}
+	p.stale, p.staleText = c.pre.current, c.bareText()
+	// A registration in it is given up too (something typed that is
+	// not a mapped key, pasted).
+	c.regs = nil
+	c.resetState(true, false)
+	c.pre.output("")
+	if st.PumVisible {
+		p.startedOver = true
+		c.undo.typedOn = &strings.Builder{}
+	}
+}
+
+// switchEnabled runs "enable", "disable" and "toggle" (as enable or
+// disable, with enabled). done is whether it is done with res; otherwise
+// fn is what to run (the key is typed: "handleKey").
+func (p *Plugin) switchEnabled(ctx context.Context, h sdk.Host, fn string, keys []string, st Status, enabled bool) (_ string, res Result, done bool) {
 	if fn == "toggle" {
 		fn = "enable"
 		if enabled {
 			fn = "disable"
 		}
 	}
+	if fn != "enable" && fn != "disable" {
+		return fn, Result{}, false
+	}
 	// Converting, or a romaji typed: the enabling key confirms.
-	converting := c.state.kind != stateInput || c.state.mode != modeDirect || c.state.feed != ""
+	s := p.c.state
+	converting := s.kind != stateInput || s.mode != modeDirect || s.feed != ""
 	switch {
 	case fn == "enable" && (!enabled || !converting):
 		// Enabling starts afresh; while converting, the key is typed.
-		c = p.newContext()
+		c := p.newContext()
 		c.ctx, c.host = ctx, h
 		c.setStatus(st)
 		p.c = c
@@ -329,79 +393,71 @@ func (p *Plugin) run(ctx context.Context, h sdk.Host, fn string, keys []string, 
 		res := p.result("")
 		res.Enable = true
 		res.MappedKeys = p.mappedKeys
-		return res, nil
+		return fn, res, true
 	case fn == "disable" && !(converting && len(keys) > 0):
-		disableFunc(c, "")
-		return p.result(c.output()), nil
-	case fn == "enable" || fn == "disable":
-		fn = "handleKey"
+		disableFunc(p.c, "")
+		return fn, p.result(p.c.output()), true
 	}
+	return "handleKey", Result{}, false
+}
 
-	if fn == "convertKana" {
+// runEdit runs "convertKana" and "reconvert", which edit the text typed:
+// ok is whether fn is one of them.
+func (p *Plugin) runEdit(fn string, keys []string) (_ Result, ok bool) {
+	c := p.c
+	switch fn {
+	case "convertKana":
 		if len(keys) > 0 {
 			convertKana(c, keys[0])
 		}
-		return p.result(c.output()), nil
-	}
-	if fn == "reconvert" {
+	case "reconvert":
 		i := -1
 		if len(keys) > 0 {
 			i, _ = strconv.Atoi(keys[0])
 		}
 		reconvert(c, i)
-		return p.result(c.output()), nil
+	default:
+		return Result{}, false
 	}
+	return p.result(c.output()), true
+}
 
-	before := c.mode
-	if st.PumVisible && fn == "handleKey" && strings.Join(keys, "") == "<cr>" &&
-		st.Selected >= 0 && p.cfg.EggLikeNewline && st.CanConfirm {
-		// <CR> accepts the completion.
-		c.resetState(true, false)
-		c.pre.output("")
-		res := p.result("")
-		res.CompletionConfirm = true
-		return res, nil
-	}
-	// reading: a reading is typed (▽), which the completion completes.
-	reading := c.state.kind == stateInput && c.state.mode != modeDirect
+// apply runs fn ("handleKey" or a function) for each key, once with none
+// for a function without keys.
+func (p *Plugin) apply(fn string, keys []string) error {
+	c := p.c
 	if fn == "handleKey" {
 		for _, k := range keys {
 			handleKey(c, k)
 		}
+		return nil
+	}
+	f := functions[fn]
+	if f == nil {
+		return fmt.Errorf("goda-skk: unknown function %q", fn)
+	}
+	for _, k := range keys {
+		f(c, k)
+	}
+	if len(keys) == 0 {
+		f(c, "")
+	}
+	return nil
+}
+
+// showChoosing shows the candidates again while still choosing (a key not
+// of the page, say): the list stays (#14 of skkeleton.nvim). Or the
+// annotation of the candidate shown one by one.
+func (p *Plugin) showChoosing() {
+	c := p.c
+	if c.state.kind != stateHenkan || len(c.popup) > 0 {
+		return
+	}
+	if c.state.index >= *c.cfg.ShowCandidatesCount {
+		showCandidates(c)
 	} else {
-		f := functions[fn]
-		if f == nil {
-			return Result{}, fmt.Errorf("goda-skk: unknown function %q", fn)
-		}
-		for _, k := range keys {
-			f(c, k)
-		}
-		if len(keys) == 0 {
-			f(c, "")
-		}
+		showAnnotation(c)
 	}
-	if s := &c.state; s.kind == stateHenkan && len(c.popup) == 0 {
-		// Still choosing (a key not of the page, say): the list stays
-		// (#14 of skkeleton.nvim). Or the annotation of the candidate
-		// shown one by one.
-		if s.index >= *c.cfg.ShowCandidatesCount {
-			showCandidates(c)
-		} else {
-			showAnnotation(c)
-		}
-	}
-	out := c.output()
-	if out == "" && before != c.mode {
-		// Something to feed, so that the mode shown is redrawn.
-		out = " \b"
-	}
-	res := p.result(out)
-	if st.PumVisible && reading &&
-		c.state.kind == stateInput && c.state.mode == modeDirect {
-		res.CompletionClose = true
-	}
-	res.Registering = c.registering()
-	return res, nil
 }
 
 // result is the Result of the handling, with keys to feed.
