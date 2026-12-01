@@ -58,7 +58,7 @@ var testDict = memDict{
 
 // sim is an editor: the line the keys go to.
 type sim struct {
-	t    *testing.T
+	t    testing.TB
 	p    *Plugin
 	line string
 	mode string // "i" or "c"
@@ -88,7 +88,7 @@ type sim struct {
 	uninserted string
 }
 
-func newSim(t *testing.T, cfg Config) *sim {
+func newSim(t testing.TB, cfg Config) *sim {
 	t.Helper()
 	if cfg.Dictionaries == nil {
 		cfg.Dictionaries = []Dictionary{testDict}
