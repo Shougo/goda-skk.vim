@@ -76,6 +76,24 @@ func (c *Context) registrationText() string {
 	return b.String()
 }
 
+// adoptRegistered takes what is after the innermost registration in prev,
+// the text before the cursor, as its word: something not typed by a key
+// changed it (a completion, a paste), and the buffer says what the word is
+// now. It reports whether the registration is still there to take it.
+func (c *Context) adoptRegistered(prev string) bool {
+	r := c.regs[len(c.regs)-1]
+	all := c.registrationText()
+	head := all[:len(all)-len(r.text)]
+	i := strings.LastIndex(prev, head)
+	if i < 0 {
+		return false
+	}
+	r.text, r.tags = prev[i+len(head):], nil
+	c.resetState(true, false)
+	c.pre.current = prev[i:]
+	return true
+}
+
 // addRegistered adds s, confirmed, to the word being registered ("\b"
 // deletes a character of it).
 func (c *Context) addRegistered(s string) {

@@ -297,9 +297,12 @@ func (p *Plugin) run(ctx context.Context, h sdk.Host, fn string, keys []string, 
 		return res, nil
 	}
 	if p.confirmsCompletion(fn, keys, st) {
-		// <CR> accepts the completion.
-		c.resetState(true, false)
-		c.pre.output("")
+		// <CR> accepts the completion. In a registration, the item goes
+		// into its word (startOverIfChanged, at the next key).
+		if !c.registering() {
+			c.resetState(true, false)
+			c.pre.output("")
+		}
 		res := p.result("")
 		res.CompletionConfirm = true
 		return res, nil
@@ -347,12 +350,17 @@ func (p *Plugin) startOverIfChanged(st Status, resolved bool) {
 	if st.Mode == "t" || strings.HasSuffix(st.PrevInput, c.text()) {
 		return
 	}
+	// Typed into a registration, not by a key (a completion, a paste):
+	// part of its word.
+	if c.registering() && c.adoptRegistered(st.PrevInput) {
+		return
+	}
 	if !resolved {
 		c.invalidateKakutei()
 	}
 	p.stale, p.staleText = c.pre.current, c.bareText()
-	// A registration in it is given up too (something typed that is
-	// not a mapped key, pasted).
+	// A registration not there any more (the cursor left it) is given
+	// up too.
 	c.regs = nil
 	c.resetState(true, false)
 	c.pre.output("")

@@ -121,6 +121,14 @@ function! s:run() abort
   call s:check('register <C-j>', s:type("\<C-j>Budou aiu\<C-j>"), ['あいう'])
   " The <Space> past the last candidate starts no word.
   call s:check('register <Space> first', s:type("\<C-j>Kaki  a\<C-j>"), ['あ'])
+  " A completion in it completes the word ("abc" to "abcdef"); <Esc> gives
+  " it up all the same.
+  %delete _
+  call feedkeys("iabcdef\<CR>\<C-j>Nashi labc\<C-n>\<C-j>\<C-j>\<Esc>", 'xt')
+  call s:check('register completion', getline(1, '$'), ['abcdef', 'abcdef'])
+  %delete _
+  call feedkeys("iabcdef\<CR>\<C-j>Momo labc\<C-n>\<Esc>", 'xt')
+  call s:check('register completion <Esc>', getline(1, '$'), ['abcdef', 'もも'])
   " Reconversion in Normal mode: back to choosing the candidates of the
   " conversion under the cursor, in the middle of the line or at its end.
   %delete _

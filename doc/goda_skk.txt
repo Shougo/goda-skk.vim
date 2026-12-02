@@ -127,8 +127,9 @@ nothing being converted in it:
 converted in it; "l" confirms what is converted in the word first.  A
 <Space> before anything is typed in the word, that of the conversion typed
 once more than its candidates, is not typed.
-Leaving the window, or something typed that is not a mapped key (pasted),
-gives the registration up: the reading stays.  In an expression
+What is typed in it otherwise, by a completion or a paste, is part of the
+word: the word is what the buffer has after "]".  Leaving the window, or the
+line, gives the registration up: the reading stays.  In an expression
 (|c_CTRL-R_=|), which has no room for it, the reading is confirmed as it is,
 with its okurigana.  The function kakuteiUndo
 (|goda-skk-key-functions|; map a key to it in Keymaps) takes the last

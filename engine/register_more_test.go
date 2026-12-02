@@ -1,6 +1,9 @@
 package engine
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestRegisterNoCompletion(t *testing.T) {
 	// The completion would type into the buffer, under the registration.
@@ -16,13 +19,45 @@ func TestRegisterNoCompletion(t *testing.T) {
 	}
 }
 
+func TestRegisterAdopt(t *testing.T) {
+	// What is not typed by a key goes into the word: the buffer says what
+	// it is after the registration.
+	for _, tc := range []struct{ name, keys, from, to, want string }{
+		// Pasted after it.
+		{"paste", "Mikan a", "あ", "あ貼", "▼[登録:みかん]あ貼c"},
+		// A completion (of the keyword before the cursor) replaces the
+		// word, a reading typed in it too.
+		{"completion", "Mikan hoge", "ほげ", "ほげほげ", "▼[登録:みかん]ほげほげc"},
+		{"completion of a reading", "Mikan Ho", "▽ほ", "ほげ", "▼[登録:みかん]ほげc"},
+		// Deleted, by <C-w> say.
+		{"deleted", "Mikan hoge", "ほげ", "", "▼[登録:みかん]c"},
+	} {
+		s := newSim(t, Config{})
+		s.inline = true
+		s.typ(tc.keys)
+		s.line = strings.TrimSuffix(s.line, tc.from) + tc.to
+		res := s.call("handleKey", "c")
+		if !res.Registering || res.Stale != "" || s.preedit() != tc.want {
+			t.Errorf("%s: %q, registering %v, stale %q", tc.name, s.preedit(), res.Registering, res.Stale)
+		}
+	}
+	s := newSim(t, Config{})
+	s.inline = true
+	s.typ("Mikan hoge")
+	s.line = strings.TrimSuffix(s.line, "ほげ") + "ほげ太郎"
+	s.typ("<c-j>")
+	if s.p.c.registering() || s.line != "ほげ太郎" {
+		t.Errorf("registered: %q", s.line)
+	}
+}
+
 func TestRegisterStale(t *testing.T) {
-	// Something typed that is not a mapped key (pasted): given up, the
-	// reading left.
+	// The registration not there any more (the cursor left it): given up,
+	// the reading left.
 	s := newSim(t, Config{})
 	s.inline = true
 	s.typ("Mikan ab")
-	s.line += "貼"
+	s.line += "\n"
 	res := s.call("handleKey", "c")
 	if res.Registering || s.p.c.registering() {
 		t.Errorf("still registering: %+v", res)
