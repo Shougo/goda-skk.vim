@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -168,8 +169,8 @@ func (c *Context) before() string {
 		return b
 	}
 	text := strings.TrimLeft(b, " \t")
-	for i := len(lines) - 1; i >= 0; i-- {
-		l, _ := lines[i].(string)
+	for _, line := range slices.Backward(lines) {
+		l, _ := line.(string)
 		l = strings.TrimSpace(l)
 		if l == "" {
 			break // the paragraph starts after it

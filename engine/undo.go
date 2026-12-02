@@ -132,8 +132,7 @@ func (l *library) rememberConversion(r *kakuteiRecord) {
 // is under the byte col (0-based) of its line lnum, as it was confirmed:
 // what is before it is still there.
 func (l *library) conversionAt(bufnr, lnum, col int, line string) (int, *kakuteiRecord) {
-	for i := len(l.conversions) - 1; i >= 0; i-- {
-		r := l.conversions[i]
+	for i, r := range slices.Backward(l.conversions) {
 		start := len(r.bufferText) - len(r.kakutei)
 		if r.bufnr == bufnr && r.lnum == lnum && strings.HasPrefix(line, r.bufferText) &&
 			col >= start && col < len(r.bufferText) {
