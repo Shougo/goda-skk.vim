@@ -662,8 +662,13 @@ func zenkaku(c *Context, _ string) {
 
 // disableFunc confirms and turns the input method off.
 func disableFunc(c *Context, _ string) {
-	// In a registration: its ascii mode ("l" is a rule of the kana table).
-	if c.registering() && !c.state.typed() {
+	// In a registration: its ascii mode ("l" is a rule of the kana table),
+	// after what is typed is confirmed in it.
+	if c.registering() {
+		if c.state.typed() {
+			kakutei(c)
+			c.state.reset(c.table, false, false)
+		}
 		c.regs[len(c.regs)-1].ascii = true
 		return
 	}
@@ -674,6 +679,12 @@ func disableFunc(c *Context, _ string) {
 
 // escape confirms, turns the input method off, and leaves insert mode.
 func escape(c *Context, key string) {
+	// Leaving a registration: the conversions are as they were before it,
+	// what is typed in it given up, and what leaving does is done to the
+	// outermost.
+	for c.registering() {
+		registerDone(c, "")
+	}
 	disableFunc(c, key)
 	c.state.kind = stateEscape
 	c.reenable = c.cfg.KeepState

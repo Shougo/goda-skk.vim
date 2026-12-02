@@ -113,6 +113,14 @@ function! s:run() abort
   call s:check('register cancelled', s:type("\<C-j>Ringo \<Esc>a"), ['りんご'])
   call s:check('register <C-g>', s:type("\<C-j>Ringo \<C-g>a"), ['りんごあ'])
   call s:check('register maps', maparg('a', 'c'), '')
+  " <Esc> with something typed in it, or in a registration in it: given up
+  " all the same, the pre-edit not left as text.
+  call s:check('register <Esc> on a reading', s:type("\<C-j>Nashi Ka"), ['なし'])
+  call s:check('register <Esc> nested', s:type("\<C-j>Nashi Momo Ka"), ['なし'])
+  " <C-j> (<Plug>(goda-skk-enable)) confirms the word.
+  call s:check('register <C-j>', s:type("\<C-j>Budou aiu\<C-j>"), ['あいう'])
+  " The <Space> past the last candidate starts no word.
+  call s:check('register <Space> first', s:type("\<C-j>Kaki  a\<C-j>"), ['あ'])
   " Reconversion in Normal mode: back to choosing the candidates of the
   " conversion under the cursor, in the middle of the line or at its end.
   %delete _

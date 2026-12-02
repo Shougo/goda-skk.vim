@@ -123,7 +123,10 @@ nothing being converted in it:
 	l		type the keys as they are ("km/h"); <C-j> goes
 			back to kana
 	<Tab>		complete the conjugation (|goda-skk-conjugation|)
-	<Esc>		cancel all, and leave insert mode
+<Esc> cancels all and leaves insert mode, also with something being
+converted in it; "l" confirms what is converted in the word first.  A
+<Space> before anything is typed in the word, that of the conversion typed
+once more than its candidates, is not typed.
 Leaving the window, or something typed that is not a mapped key (pasted),
 gives the registration up: the reading stays.  In an expression
 (|c_CTRL-R_=|), which has no room for it, the reading is confirmed as it is,

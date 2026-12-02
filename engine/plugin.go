@@ -379,6 +379,13 @@ func (p *Plugin) switchEnabled(ctx context.Context, h sdk.Host, fn string, keys 
 	s := p.c.state
 	converting := s.kind != stateInput || s.mode != modeDirect || s.feed != ""
 	switch {
+	case fn == "enable" && enabled && !converting && p.c.registering():
+		// The enabling key confirms the word registered, as <C-j> does,
+		// rather than starting afresh over it.
+		registerDone(p.c, p.c.regs[len(p.c.regs)-1].text)
+		res := p.result(p.c.output())
+		res.Registering = p.c.registering()
+		return fn, res, true
 	case fn == "enable" && (!enabled || !converting):
 		// Enabling starts afresh; while converting, the key is typed.
 		c := p.newContext()
@@ -396,7 +403,9 @@ func (p *Plugin) switchEnabled(ctx context.Context, h sdk.Host, fn string, keys 
 		return fn, res, true
 	case fn == "disable" && !(converting && len(keys) > 0):
 		disableFunc(p.c, "")
-		return fn, p.result(p.c.output()), true
+		res := p.result(p.c.output())
+		res.Registering = p.c.registering()
+		return fn, res, true
 	}
 	return "handleKey", Result{}, false
 }

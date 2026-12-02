@@ -129,13 +129,10 @@ func registerKey(c *Context, fn, key string) bool {
 		}
 	case "disable":
 		r.ascii = true
-	case "escape":
-		// Leaving: the conversions are as they were before, and what
-		// leaving does is done to the outermost.
-		for c.registering() {
-			registerDone(c, "")
-		}
-		return false
+	case "henkanFirst":
+		// The <Space> of the conversion past its last candidate, typed
+		// once too often: no word starts with it.
+		return r.text == ""
 	default:
 		return false
 	}
