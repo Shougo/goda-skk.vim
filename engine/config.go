@@ -164,11 +164,11 @@ func (c *Config) checkSelectCandidateKeys() error {
 func (c *Config) checkFunctions() error {
 	for st, m := range c.Keymaps {
 		if st != "input" && st != "henkan" {
-			return fmt.Errorf("Keymaps: unknown state %q (input or henkan)", st)
+			return fmt.Errorf("unknown state %q in Keymaps (input or henkan)", st)
 		}
 		for key, fn := range m {
 			if fn != "" && functions[fn] == nil {
-				return fmt.Errorf("Keymaps[%q][%q]: unknown function %q", st, key, fn)
+				return fmt.Errorf("unknown function %q in Keymaps[%q][%q]", fn, st, key)
 			}
 		}
 	}
