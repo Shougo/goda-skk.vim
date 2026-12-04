@@ -584,26 +584,31 @@ google.New({params})                                     *goda-skk-google*
 		URL		the API (default google.DefaultURL)
 		A request not answered in time gives nothing.
 
-karukan.New({params})                                   *goda-skk-karukan*
-		Neural kana-kanji conversion by karukan-server of karukan
-		(https://github.com/togatoga/karukan), a small language
-		model run by llama.cpp on the local machine; package
-		github.com/Shougo/goda-skk.vim/dictionary/karukan.  It
-		converts readings without okurigana as one phrase (with
+convserver.New({params})                             *goda-skk-convserver*
+		A server of kana-kanji conversion with the API of
+		karukan-server (|goda-skk-karukan|): POST
+		/api/kanji/convert {"hiragana", "context",
+		"num_candidates"} gives {"candidates"} (and
+		"candidate_tokens", their scores, when the server knows
+		them); package
+		github.com/Shougo/goda-skk.vim/dictionary/convserver.  The
+		dictionaries of such servers are made from it
+		(karukan.New()), and another one is used with it as it is.
+		It converts readings without okurigana as one phrase (with
 		OkuriAri, those with okurigana too), and does not complete.
-		{params} (karukan.Params):
-		URL		karukan-server (default karukan.DefaultURL,
+		{params} (convserver.Params):
+		URL		the server (default convserver.DefaultURL,
 				"http://127.0.0.1:3000")
-		Model		the key of the model in the [models] table
-				of karukan's config.toml (default: the
-				server's default model)
+		Name		the server in the errors (default
+				"convserver")
 		Candidates	the number of candidates (default 5)
+		Extra		more fields of each request, for a server
+				that takes them (map[string]any); not
+				instead of those of the API
 		ContextLength	characters of the text before the reading
 				sent with it (new(0) for none; default
 				40 for a server on the local machine,
 				none for another one)
-		BeamSearch	"" (the server's default) or "d1_greedy"
-				(faster)
 		OkuriAri	convert readings with okurigana too
 				(default false): the stem and the
 				okurigana typed, as a phrase after the
@@ -616,17 +621,36 @@ karukan.New({params})                                   *goda-skk-karukan*
 		Margin		how much the score of the model for the
 				first candidate must exceed that of the
 				second for |goda-skk-prefer| to put it
-				first (default 2; new(0.0) for always)
+				first (default 2; new(0.0) for always);
+				without the scores, it is first
 		Timeout		for a request (default time.Second)
 		A request not answered in time gives nothing, as does a
-		server still loading its models, and a server that cannot
-		be reached is tried again every few seconds only.
+		server still loading its models (503), and a server that
+		cannot be reached is tried again every few seconds only.
 		The end of the text before the reading goes with it
-		(|goda-skk-context|): the model converts better knowing it.
+		(|goda-skk-context|): a model converts better knowing it.
 		By default it goes only to a server on the local machine:
 		a URL of the loopback address (127.0.0.1, [::1]) or
 		localhost.  For a server on another machine, set
 		ContextLength to send it there.
+
+karukan.New({params})                                   *goda-skk-karukan*
+		Neural kana-kanji conversion by karukan-server of karukan
+		(https://github.com/togatoga/karukan), a small language
+		model run by llama.cpp on the local machine; package
+		github.com/Shougo/goda-skk.vim/dictionary/karukan.  It is
+		a dictionary of |goda-skk-convserver| (errors and the
+		conversion log say "karukan").
+		{params} (karukan.Params):
+		URL		karukan-server (default karukan.DefaultURL,
+				"http://127.0.0.1:3000")
+		Model		the key of the model in the [models] table
+				of karukan's config.toml (default: the
+				server's default model)
+		BeamSearch	"" (the server's default) or "d1_greedy"
+				(faster)
+		Candidates, ContextLength, OkuriAri, Margin, Timeout
+				as those of |goda-skk-convserver|
 		karukan-server is built from the karukan repository (Rust
 		1.95 or later, cmake, a C/C++ compiler, and clang): >sh
 
