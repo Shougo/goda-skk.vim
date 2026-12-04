@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/Shougo/goda-cmp.vim/cmp"
+
 	"github.com/Shougo/goda-skk.vim/cmp/source/internal/sourcetest"
 )
 
@@ -32,5 +34,19 @@ func TestSource(t *testing.T) {
 	e.Type("Okuri")
 	if got := sourcetest.Words(e.Gather(s)); got[0] != "贈り" {
 		t.Errorf("learned: %v", got)
+	}
+}
+
+func TestShowReading(t *testing.T) {
+	e := sourcetest.New(t)
+	s := New(e.P)
+	e.Type("Okuri")
+	if got := sourcetest.Menus(e.Gather(s)); !slices.Equal(got, []string{"", ""}) {
+		t.Errorf("menus by default: %q", got)
+	}
+	// The reading split as SKK writes it: the stem, "*" and the okurigana.
+	r := e.WithParams(s, cmp.Params{"showReading": true})
+	if got := sourcetest.Menus(e.Gather(r)); !slices.Equal(got, []string{"おく*り", "おく*り"}) {
+		t.Errorf("menus: %q", got)
 	}
 }

@@ -8,6 +8,7 @@ package skkokuri
 import (
 	"context"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Shougo/goda-cmp.vim/cmp"
 	"github.com/Shougo/goda.vim/sdk"
@@ -21,12 +22,35 @@ type data struct {
 	inserted  string
 }
 
-type source struct{ p *engine.Plugin }
+// Params are the parameters of the source, set from Vim script
+// (sourceParams) or in the configuration (cmp.Config.SourceParams).
+type Params struct {
+	// ShowReading puts the reading of each candidate in the menu of its
+	// item, split as SKK writes it ("おく*り" for 送り), instead of the mark
+	// of the source.
+	ShowReading bool `json:"showReading"`
+}
+
+type source struct {
+	p      *engine.Plugin
+	params Params
+}
 
 // New returns the source, named "skkokuri", of the input method p.
-func New(p *engine.Plugin) cmp.Source { return source{p} }
+func New(p *engine.Plugin) cmp.Source { return source{p: p} }
 
 func (source) Name() string { return "skkokuri" }
+
+// WithParams sets the parameters from Vim script (sourceParams), by their
+// JSON names: {"showReading": true}.
+func (s source) WithParams(p cmp.Params) (any, error) {
+	np, err := cmp.PatchParams(s.params, p)
+	if err != nil {
+		return nil, err
+	}
+	s.params = np
+	return s, nil
+}
 
 // CompletePosition is where the pre-edit starts, -1 without a reading.
 func (s source) CompletePosition(_ context.Context, _ sdk.Host, c *cmp.Context) int {
@@ -47,14 +71,20 @@ func (s source) Gather(ctx context.Context, _ sdk.Host, c *cmp.Context) (cmp.Gat
 	g.Start = len(c.Input) - len(r.PreEdit)
 	for _, oc := range s.p.CompleteOkuri(ctx, r) {
 		word, note := engine.CandidateWord(oc.Candidate)
-		g.Items = append(g.Items, cmp.Item{
+		it := cmp.Item{
 			Word: word + oc.Okuri,
 			Info: note,
 			Dup:  1,
 			// Matchers that compare with what is typed keep the items.
 			FilterText: r.PreEdit,
 			UserData:   data{oc.Reading, oc.Candidate, word + oc.Okuri},
-		})
+		}
+		if s.params.ShowReading {
+			// The reading ends with the romaji of the okurigana ("おくr").
+			stem := strings.TrimRightFunc(oc.Reading, func(r rune) bool { return r < utf8.RuneSelf })
+			it.Menu = stem + "*" + oc.Okuri
+		}
+		g.Items = append(g.Items, it)
 	}
 	return g, nil
 }
@@ -71,4 +101,5 @@ var (
 	_ cmp.Source             = source{}
 	_ cmp.CompleteDoner      = source{}
 	_ cmp.CompletePositioner = source{}
+	_ cmp.Configurable       = source{}
 )

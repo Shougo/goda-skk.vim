@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/Shougo/goda-cmp.vim/cmp"
+
 	"github.com/Shougo/goda-skk.vim/cmp/source/internal/sourcetest"
 )
 
@@ -47,5 +49,27 @@ func TestSource(t *testing.T) {
 	e.Type("Okuri")
 	if got := sourcetest.Words(e.Gather(s)); len(got) != 0 {
 		t.Errorf("おくり: %v", got)
+	}
+}
+
+func TestShowReading(t *testing.T) {
+	e := sourcetest.New(t)
+	s := New(e.P)
+	e.Type("Kan")
+	// Not by default: the menu is the mark of the source.
+	if got := sourcetest.Menus(e.Gather(s)); !slices.Equal(got, []string{"", "", ""}) {
+		t.Errorf("menus by default: %q", got)
+	}
+	r := e.WithParams(s, cmp.Params{"showReading": true})
+	g := e.Gather(r)
+	if got := sourcetest.Menus(g); !slices.Equal(got, []string{"かんがえ", "かんじ", "かんじ"}) {
+		t.Errorf("menus: %q (%v)", got, sourcetest.Words(g))
+	}
+	// The source it was made from does not change.
+	if got := sourcetest.Menus(e.Gather(s)); !slices.Equal(got, []string{"", "", ""}) {
+		t.Errorf("menus of the source: %q", got)
+	}
+	if _, err := s.(cmp.Configurable).WithParams(cmp.Params{"showReadings": true}); err == nil {
+		t.Errorf("no error for an unknown parameter")
 	}
 }
