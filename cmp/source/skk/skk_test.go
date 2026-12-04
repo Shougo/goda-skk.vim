@@ -73,3 +73,28 @@ func TestShowReading(t *testing.T) {
 		t.Errorf("no error for an unknown parameter")
 	}
 }
+
+func TestOkuri(t *testing.T) {
+	e := sourcetest.New(t)
+	s := e.WithParams(New(e.P), cmp.Params{"okuri": true, "showReading": true})
+	e.Type("Okuri")
+	g := e.Gather(s)
+	if got := sourcetest.Words(g); !slices.Equal(got, []string{"送り", "贈り"}) {
+		t.Errorf("words: %v", got)
+	}
+	if got := sourcetest.Menus(g); !slices.Equal(got, []string{"おく*り", "おく*り"}) {
+		t.Errorf("menus: %q", got)
+	}
+	// Learned with okurigana.
+	e.Accept(s, g.Items[1], "贈り")
+	e.Type("Okuri")
+	if got := sourcetest.Words(e.Gather(s)); !slices.Equal(got, []string{"贈り", "送り"}) {
+		t.Errorf("learned: %v", got)
+	}
+	// Those without okurigana as before.
+	e.Key("cancel")
+	e.Type("Kan")
+	if got := sourcetest.Words(e.Gather(s)); !slices.Equal(got, []string{"考え", "漢字", "感じ"}) {
+		t.Errorf("without okurigana: %v", got)
+	}
+}

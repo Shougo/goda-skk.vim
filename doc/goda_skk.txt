@@ -970,6 +970,26 @@ showReading	Put the reading of each candidate in the menu of its item,
 	      \   skkokuri: #{showReading: v:true},
 	      \ }})
 <
+okuri		Of "skk": put the candidates with okurigana too, those of
+		"skkokuri", mixed with the others (false).  Without it,
+		those with okurigana come after all those of the longer
+		readings (▽あたり: 当たり前, 当たり籤, ..., and then 中り).
+		With it, the candidates are in this order:
+		1. Those learned (the first candidate of each reading of
+		   the user dictionary), the latest first, with okurigana
+		   or not.
+		2. Those of the reading typed (あたり: 当たり).
+		3. Those with okurigana of the longest stem (あた*り: 中り).
+		4. The others without okurigana (あたりまえ: 当たり前).
+		5. The others with okurigana (あ*たり: 会たり).
+		Use "skk" without "skkokuri" then. >vim
+	call goda_cmp#patch_global(#{sourceParams: #{
+	      \   skk: #{okuri: v:true},
+	      \ }})
+	autocmd User goda-skk-enable-pre
+	      \   let b:prev_config = goda_cmp#get_buffer()
+	      \ | call goda_cmp#patch_buffer(#{sources: ['skk']})
+<
 
 The author's configuration of goda-cmp.vim completes with them:
 https://github.com/Shougo/shougo-s-github/blob/master/vim/rc/goda-cmp/main.go
