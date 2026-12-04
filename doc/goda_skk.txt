@@ -880,6 +880,20 @@ Use the sources while the input method is enabled:
 With the UI "pum", tell the input method about pum.vim
 (|g:goda_skk#completion_backend|).
 
+The parameters of the sources (sourceParams):
+
+showReading	Put the reading of each candidate in the menu of its item,
+		instead of the mark of the source (false): "あたりまえ" for
+		当たり前, and for a candidate with okurigana, the reading
+		split as SKK writes it, "おく*り" for 贈り.  It tells which
+		candidates have okurigana, where the reading was split, and
+		how far a reading goes on after what is typed. >vim
+	call goda_cmp#patch_global(#{sourceParams: #{
+	      \   skk: #{showReading: v:true},
+	      \   skkokuri: #{showReading: v:true},
+	      \ }})
+<
+
 The author's configuration of goda-cmp.vim completes with them:
 https://github.com/Shougo/shougo-s-github/blob/master/vim/rc/goda-cmp/main.go
 https://github.com/Shougo/shougo-s-github/blob/master/vim/rc/goda-skk.vim

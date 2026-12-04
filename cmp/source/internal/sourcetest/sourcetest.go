@@ -107,6 +107,25 @@ func Words(g cmp.Gathered) []string {
 	return out
 }
 
+// Menus returns the menus of the items of g.
+func Menus(g cmp.Gathered) []string {
+	var out []string
+	for _, it := range g.Items {
+		out = append(out, it.Menu)
+	}
+	return out
+}
+
+// WithParams returns s with the parameters p (sourceParams).
+func (e *Editor) WithParams(s cmp.Source, p cmp.Params) cmp.Source {
+	e.t.Helper()
+	v, err := s.(cmp.Configurable).WithParams(p)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return v.(cmp.Source)
+}
+
 // Accept tells s that the item was accepted, with the line it gave.
 func (e *Editor) Accept(s cmp.Source, it cmp.Item, line string) {
 	e.t.Helper()

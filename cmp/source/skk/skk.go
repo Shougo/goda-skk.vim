@@ -43,12 +43,34 @@ type data struct {
 	inserted  string
 }
 
-type source struct{ p *engine.Plugin }
+// Params are the parameters of the source, set from Vim script
+// (sourceParams) or in the configuration (cmp.Config.SourceParams).
+type Params struct {
+	// ShowReading puts the reading of each candidate in the menu of its
+	// item ("かんじ" for 漢字), instead of the mark of the source.
+	ShowReading bool `json:"showReading"`
+}
+
+type source struct {
+	p      *engine.Plugin
+	params Params
+}
 
 // New returns the source, named "skk", of the input method p.
-func New(p *engine.Plugin) cmp.Source { return source{p} }
+func New(p *engine.Plugin) cmp.Source { return source{p: p} }
 
 func (source) Name() string { return "skk" }
+
+// WithParams sets the parameters from Vim script (sourceParams), by their
+// JSON names: {"showReading": true}.
+func (s source) WithParams(p cmp.Params) (any, error) {
+	np, err := cmp.PatchParams(s.params, p)
+	if err != nil {
+		return nil, err
+	}
+	s.params = np
+	return s, nil
+}
 
 // CompletePosition is where the pre-edit starts, -1 without a reading.
 func (s source) CompletePosition(_ context.Context, _ sdk.Host, c *cmp.Context) int {
@@ -72,14 +94,18 @@ func (s source) Gather(ctx context.Context, _ sdk.Host, c *cmp.Context) (cmp.Gat
 		if word == "" {
 			continue
 		}
-		g.Items = append(g.Items, cmp.Item{
+		it := cmp.Item{
 			Word: word,
 			Info: note,
 			Dup:  1,
 			// Matchers that compare with what is typed keep the items.
 			FilterText: r.PreEdit,
 			UserData:   data{co.Reading, co.Candidate, word},
-		})
+		}
+		if s.params.ShowReading {
+			it.Menu = co.Reading
+		}
+		g.Items = append(g.Items, it)
 	}
 	return g, nil
 }
@@ -96,4 +122,5 @@ var (
 	_ cmp.Source             = source{}
 	_ cmp.CompleteDoner      = source{}
 	_ cmp.CompletePositioner = source{}
+	_ cmp.Configurable       = source{}
 )
