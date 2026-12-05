@@ -15,8 +15,10 @@ sources `cmp/source/skk` and `cmp/source/skkokuri`, the ddc.vim sources of
 skkeleton). Besides dictionary files, an SKK server (`dictionary/skkserv`),
 Google Japanese Input (`dictionary/google`), the neural kana-kanji
 conversion of [karukan](https://github.com/togatoga/karukan)
-(`dictionary/karukan`), and other servers with its API
-(`dictionary/convserver`) can be dictionaries.
+(`dictionary/karukan`), sweet-server of
+[Sweet IME](https://github.com/frost-1256/sweet-ime) (`dictionary/sweet`),
+and other servers with their API (`dictionary/convserver`) can be
+dictionaries.
 
 Before 1.0.0, a change that breaks extensions or configurations is made only
 in a minor version and said in its release.

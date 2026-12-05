@@ -593,7 +593,8 @@ convserver.New({params})                             *goda-skk-convserver*
 		them); package
 		github.com/Shougo/goda-skk.vim/dictionary/convserver.  The
 		dictionaries of such servers are made from it
-		(karukan.New()), and another one is used with it as it is.
+		(karukan.New(), sweet.New()), and another one is used with
+		it as it is.
 		It converts readings without okurigana as one phrase (with
 		OkuriAri, those with okurigana too), and does not complete.
 		{params} (convserver.Params):
@@ -682,6 +683,33 @@ karukan.New({params})                                   *goda-skk-karukan*
 <
 		Its log: `journalctl --user -u karukan-server`.
 
+sweet.New({params})                                       *goda-skk-sweet*
+		Kana-kanji conversion by sweet-server of Sweet IME
+		(https://github.com/frost-1256/sweet-ime): a lattice of
+		the dictionaries of Mozc and SudachiDict, reranked by a
+		small language model (zenz) when it is given one, in a few
+		milliseconds on the local machine; package
+		github.com/Shougo/goda-skk.vim/dictionary/sweet.  It is a
+		dictionary of |goda-skk-convserver| (errors and the
+		conversion log say "sweet").
+		{params} (sweet.Params):
+		URL		sweet-server (default sweet.DefaultURL,
+				"http://127.0.0.1:3000", that of
+				karukan-server: give another one to run
+				both)
+		Candidates, ContextLength, OkuriAri, Margin, Timeout
+				as those of |goda-skk-convserver|
+				(sweet-server gives no scores: its first
+				candidate is always sure)
+		How to build sweet-server, its system dictionary and the
+		model, and to start it as a user service: "sweet-server"
+		in docs/ADVANCED.md of Sweet IME (in Japanese).  In short,
+		with the system dictionary built in data/system.dict: >sh
+
+	cargo build --release --locked -p sweet-server
+	./target/release/sweet-server data/system.dict
+<
+
 For example, the dictionary file first, then the server, then Google: >go
 
 	Dictionaries: []engine.Dictionary{
@@ -695,9 +723,9 @@ engine.NoLearn({dictionary})                            *goda-skk-nolearn*
 		{dictionary} whose candidates are not learned in the user
 		dictionary when they are confirmed, unless a dictionary
 		that is not NoLearn gives them too; a word registered is
-		learned.  Wrap |goda-skk-karukan| or |goda-skk-google|
-		with it: the phrases they convert would fill the user
-		dictionary with entries used once.
+		learned.  Wrap |goda-skk-karukan|, |goda-skk-sweet| or
+		|goda-skk-google| with it: the phrases they convert would
+		fill the user dictionary with entries used once.
 
 engine.Fallback({dictionary})                          *goda-skk-fallback*
 		{dictionary} looked up only when the dictionaries before
