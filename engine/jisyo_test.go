@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/text/encoding/japanese"
 )
@@ -143,5 +144,130 @@ func TestGraphemes(t *testing.T) {
 		if got := graphemes(s); got != want {
 			t.Errorf("%q: %d, want %d", s, got, want)
 		}
+	}
+}
+
+const sampleTSV = "\ufeffかんじ\t漢字\t名詞\t\n" +
+	"かんじ\t感じ\t名詞\tfeeling\r\n" +
+	"かんじ\t漢字\t名詞\tdup\n" +
+	"かんじ\t幹事\t抑制単語\t\n" +
+	"すらっしゅ\ta/b;c\t記号\tx;y\n" +
+	"はしる\t走る\t動詞五段\n" +
+	"\n" +
+	"broken line\n" +
+	"\tword\n"
+
+func TestParseTSV(t *testing.T) {
+	j := parseTSV(sampleTSV)
+	for _, tc := range []struct {
+		word string
+		want []string
+	}{
+		// In the order of the lines, a word once, the comment its
+		// annotation; not the suppressed one.
+		{"かんじ", []string{"漢字", "感じ;feeling"}},
+		// Whole words, no okurigana.
+		{"はしる", []string{"走る"}},
+	} {
+		if got := j.lookup(OkuriNasi, tc.word); !slices.Equal(got, tc.want) {
+			t.Errorf("%q: %q, want %q", tc.word, got, tc.want)
+		}
+	}
+	// "/" and ";" stay in the word and the annotation.
+	cs := j.lookup(OkuriNasi, "すらっしゅ")
+	if len(cs) != 1 {
+		t.Fatalf("すらっしゅ: %q", cs)
+	}
+	if w, n := CandidateWord(cs[0]); w != "a/b;c" || n != "x;y" {
+		t.Errorf("すらっしゅ: %q %q", w, n)
+	}
+	if want := []string{"かんじ", "すらっしゅ", "はしる"}; !slices.Equal(j.words, want) {
+		t.Errorf("words: %q", j.words)
+	}
+	if len(j.okuriAri) != 0 {
+		t.Errorf("okuri-ari: %v", j.okuriAri)
+	}
+}
+
+// eventually waits for f to be true, a second at most.
+func eventually(t *testing.T, f func() bool) {
+	t.Helper()
+	for range 200 {
+		if f() {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("timed out")
+}
+
+func TestAutoReload(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	write := func(name, text string, mod time.Time) {
+		t.Helper()
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		// Another time whatever the resolution of the file system.
+		if err := os.Chtimes(p, mod, mod); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := time.Now().Add(-time.Hour)
+	write("a.tsv", "かんじ\t漢字\n", first)
+	write("SKK-JISYO.a", ";; okuri-nasi entries.\nかんじ /漢字/\n", first)
+	for _, d := range []*Jisyo{
+		NewTSV(filepath.Join(dir, "a.tsv")).AutoReload(),
+		NewJisyo(filepath.Join(dir, "SKK-JISYO.a"), "").AutoReload(),
+	} {
+		lookup := func(word string) []string {
+			cs, err := d.Lookup(ctx, OkuriNasi, word)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return cs
+		}
+		if got := lookup("かんじ"); !slices.Equal(got, []string{"漢字"}) {
+			t.Fatalf("%s: %q", d.path, got)
+		}
+		if d.tsv {
+			write("a.tsv", "かんじ\t感じ\nてんき\t晴れ\n", first.Add(time.Minute))
+		} else {
+			write("SKK-JISYO.a", ";; okuri-nasi entries.\nかんじ /感じ/\nてんき /晴れ/\n", first.Add(time.Minute))
+		}
+		eventually(t, func() bool { return slices.Equal(lookup("かんじ"), []string{"感じ"}) })
+		if got := lookup("てんき"); !slices.Equal(got, []string{"晴れ"}) {
+			t.Errorf("%s: %q", d.path, got)
+		}
+		es, err := d.Complete(ctx, "てん")
+		if err != nil || len(es) != 1 || es[0].Word != "てんき" {
+			t.Errorf("%s: complete %v %v", d.path, es, err)
+		}
+	}
+}
+
+func TestAutoReloadLaterFile(t *testing.T) {
+	// A file written later (by a program): no candidates, then its.
+	ctx := context.Background()
+	p := filepath.Join(t.TempDir(), "rate.tsv")
+	d := NewTSV(p).AutoReload()
+	if err := d.Init(ctx); err == nil {
+		t.Error("no error for a file that is not")
+	}
+	if cs, err := d.Lookup(ctx, OkuriNasi, "どる"); err != nil || cs != nil {
+		t.Errorf("before: %q %v", cs, err)
+	}
+	if err := os.WriteFile(p, []byte("どる\t150円\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, func() bool {
+		cs, _ := d.Lookup(ctx, OkuriNasi, "どる")
+		return slices.Equal(cs, []string{"150円"})
+	})
+	// Without AutoReload, read once: the error stays.
+	if _, err := NewTSV(p+".none").Lookup(ctx, OkuriNasi, "どる"); err == nil {
+		t.Error("no error without AutoReload")
 	}
 }

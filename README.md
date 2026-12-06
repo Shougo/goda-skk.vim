@@ -12,7 +12,8 @@ work; the highlight of the pre-edit and the state popup
 (skkeleton-henkan-highlight and skkeleton-state-popup) are built in, and
 [goda-cmp.vim](https://github.com/Shougo/goda-cmp.vim) completes readings (the
 sources `cmp/source/skk` and `cmp/source/skkokuri`, the ddc.vim sources of
-skkeleton). Besides dictionary files, an SKK server (`dictionary/skkserv`),
+skkeleton). Besides dictionary files (in the SKK format or the TSV of Mozc,
+read again when they change if asked), an SKK server (`dictionary/skkserv`),
 Google Japanese Input (`dictionary/google`), the neural kana-kanji
 conversion of [karukan](https://github.com/togatoga/karukan)
 (`dictionary/karukan`), sweet-server of

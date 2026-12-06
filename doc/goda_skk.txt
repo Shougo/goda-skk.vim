@@ -542,6 +542,31 @@ engine.NewJisyo({path}, {encoding})
 		when the binary starts.  {encoding}: "utf-8", "euc-jp", or ""
 		to detect them.
 
+engine.NewTSV({path})                                       *goda-skk-tsv*
+		A dictionary file in the TSV format of the user
+		dictionaries of Mozc (and of the IMEs of its family), as
+		NewJisyo: a line is "reading<Tab>word<Tab>part of
+		speech<Tab>comment", the last two optional: >
+	かんじ	漢字	名詞
+	ごだ	goda	固有名詞	the plugin
+<		The comment is the annotation of the word, and the words of
+		a reading are in the order of their lines.  A word of the
+		part of speech "抑制単語" is skipped.  Its words have no
+		okurigana: "はしる<Tab>走る" converts "Hashiru", not
+		"HashiRu".  The encoding is detected as that of NewJisyo.
+
+{dictionary}.AutoReload()                            *goda-skk-autoreload*
+		Read the dictionary file of NewJisyo or NewTSV again when
+		it changes (its time or size): a file that a program
+		writes (rates, the names of a project) gives what it has
+		now.  Each lookup looks at the file, and a change is read
+		in the background: the lookups until it is read give the
+		contents before.  A file that is not there yet gives no
+		candidates until it is: >go
+	engine.NewTSV("~/.skk/rates.tsv").AutoReload(),
+	engine.NewJisyo("~/.skk/SKK-JISYO.mine", "").AutoReload(),
+<
+
                                                     *goda-skk-conjugation*
 		A conjugation dictionary (skk-verb-adjective-dictionary
 		of vim-caskk) has the stems of verbs and adjectives

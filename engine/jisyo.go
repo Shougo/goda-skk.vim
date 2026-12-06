@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 	"unicode/utf8"
 	"unsafe"
 
@@ -309,17 +310,31 @@ func bytesString(b []byte) string {
 	return unsafe.String(unsafe.SliceData(b), len(b))
 }
 
-// Jisyo is a dictionary file in the SKK format (SKK-JISYO.L, say), read
-// once, in the background when the plugin starts.
+// Jisyo is a dictionary file: in the SKK format (SKK-JISYO.L, say), or a
+// TSV of Mozc (NewTSV). It is read once, in the background when the plugin
+// starts, and again when it changes if it reloads (AutoReload).
 type Jisyo struct {
 	path     string
 	encoding string
+	tsv      bool
+	reload   bool
 
 	once sync.Once
-	j    *jisyo
 	err  error
+	// j is the contents read last; nil until the file is read.
+	j atomic.Pointer[jisyo]
+	// stamp is the file of j: read again when it changes (reload).
+	stamp atomic.Pointer[fileStamp]
+	// loading: the file is being read again (reload).
+	loading atomic.Bool
 	// read: Init is done (NoWait).
 	read atomic.Bool
+}
+
+// fileStamp tells whether a file changed: its time and size.
+type fileStamp struct {
+	mod  time.Time
+	size int64
 }
 
 // NewJisyo returns the dictionary file at path ("~/" is the home directory).
@@ -328,23 +343,99 @@ func NewJisyo(path, encoding string) *Jisyo {
 	return &Jisyo{path: path, encoding: encoding}
 }
 
+// NewTSV returns the dictionary of a TSV file at path, in the format of
+// the user dictionaries of Mozc (and of the IMEs of its family): a line is
+// "reading<TAB>word<TAB>part of speech<TAB>comment", the last two
+// optional. The comment is the annotation of the word; a word of the part
+// of speech 抑制単語 (suppressed) is skipped. Its words have no okurigana:
+// "はしる<TAB>走る" converts "Hashiru", not "HashiRu". The encoding is
+// detected as that of NewJisyo.
+func NewTSV(path string) *Jisyo {
+	return &Jisyo{path: path, tsv: true}
+}
+
+// AutoReload makes the file read again when it changes (its time or size),
+// and returns d. Each lookup looks at the file, and a change is read in
+// the background: the lookups until it is read give the contents before.
+// A file that cannot be read, or not yet (written by a program, say),
+// gives no candidates, and is read once it can be.
+func (d *Jisyo) AutoReload() *Jisyo {
+	d.reload = true
+	return d
+}
+
 // Init reads the file.
 func (d *Jisyo) Init(context.Context) error {
 	d.once.Do(func() {
-		b, err := os.ReadFile(expandHome(d.path))
-		if err != nil {
-			d.err = err
-			return
+		d.err = d.load()
+		if d.err != nil && d.reload {
+			d.j.Store(newJisyo())
 		}
-		text, err := decode(b, d.encoding)
-		if err != nil {
-			d.err = fmt.Errorf("%s: %w", d.path, err)
-			return
-		}
-		d.j = parseJisyo(text, false)
 	})
 	d.read.Store(true)
 	return d.err
+}
+
+// load reads the file, and keeps its contents and stamp. Contents that
+// cannot be decoded keep the stamp: they are not read again until the file
+// changes.
+func (d *Jisyo) load() error {
+	path := expandHome(d.path)
+	st, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	stamp := &fileStamp{mod: st.ModTime(), size: st.Size()}
+	text, err := decode(b, d.encoding)
+	if err != nil {
+		d.stamp.Store(stamp)
+		return fmt.Errorf("%s: %w", d.path, err)
+	}
+	if d.tsv {
+		d.j.Store(parseTSV(text))
+	} else {
+		d.j.Store(parseJisyo(text, false))
+	}
+	// The stamp taken before reading it: a change while it is read is
+	// read again.
+	d.stamp.Store(stamp)
+	return nil
+}
+
+// reloadIfChanged reads the file again, in the background, when it changed
+// since it was read.
+func (d *Jisyo) reloadIfChanged() {
+	st, err := os.Stat(expandHome(d.path))
+	if err != nil {
+		return
+	}
+	if s := d.stamp.Load(); s != nil && s.mod.Equal(st.ModTime()) && s.size == st.Size() {
+		return
+	}
+	if !d.loading.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		defer d.loading.Store(false)
+		_ = d.load()
+	}()
+}
+
+// contents are the contents of the file, read first if they are not yet.
+func (d *Jisyo) contents(ctx context.Context) (*jisyo, error) {
+	err := d.Init(ctx)
+	j := d.j.Load()
+	if j == nil {
+		return nil, err
+	}
+	if d.reload {
+		d.reloadIfChanged()
+	}
+	return j, nil
 }
 
 func (d *Jisyo) ready() bool {
@@ -352,24 +443,58 @@ func (d *Jisyo) ready() bool {
 }
 
 func (d *Jisyo) Lookup(ctx context.Context, typ HenkanType, word string) ([]string, error) {
-	if err := d.Init(ctx); err != nil {
+	j, err := d.contents(ctx)
+	if err != nil {
 		return nil, err
 	}
-	return d.j.lookup(typ, word), nil
+	return j.lookup(typ, word), nil
 }
 
 func (d *Jisyo) lookupOkuri(ctx context.Context, word, okuri string) ([]string, error) {
-	if err := d.Init(ctx); err != nil {
+	j, err := d.contents(ctx)
+	if err != nil {
 		return nil, err
 	}
-	return d.j.lookupOkuri(word, okuri), nil
+	return j.lookupOkuri(word, okuri), nil
 }
 
 func (d *Jisyo) Complete(ctx context.Context, prefix string) ([]Entry, error) {
-	if err := d.Init(ctx); err != nil {
+	j, err := d.contents(ctx)
+	if err != nil {
 		return nil, err
 	}
-	return d.j.complete(prefix), nil
+	return j.complete(prefix), nil
+}
+
+// suppressed is the part of speech of a word Mozc does not convert to.
+const suppressed = "抑制単語"
+
+// parseTSV reads a TSV of Mozc: "reading<TAB>word<TAB>part of
+// speech<TAB>comment" (see NewTSV), as okuri-nasi entries. The words of a
+// reading are in the order of their lines.
+func parseTSV(text string) *jisyo {
+	j := newJisyo()
+	text = strings.TrimPrefix(text, "\ufeff")
+	for line := range strings.SplitSeq(text, "\n") {
+		fields := strings.Split(strings.TrimSuffix(line, "\r"), "\t")
+		if len(fields) < 2 || fields[0] == "" || fields[1] == "" {
+			continue
+		}
+		if len(fields) > 2 && fields[2] == suppressed {
+			continue
+		}
+		c := encodeConcat(fields[1])
+		if len(fields) > 3 && fields[3] != "" {
+			c += ";" + encodeConcat(fields[3])
+		}
+		prev := j.okuriNasi[fields[0]]
+		if slices.ContainsFunc(prev, func(p string) bool { return candidateWord(p) == candidateWord(c) }) {
+			continue
+		}
+		j.okuriNasi[fields[0]] = append(prev, c)
+	}
+	j.index()
+	return j
 }
 
 // expandHome expands "~" at the head of path.
@@ -452,10 +577,11 @@ func octal(s string) int {
 	return n
 }
 
-// encodeConcat is s written as (concat "...") when it has to be: with "/",
-// or looking like one.
+// encodeConcat is s written as (concat "...") when it has to be: with "/"
+// or ";" (which separate the candidates and their annotations), or looking
+// like one.
 func encodeConcat(s string) string {
-	if !strings.Contains(s, "/") && !strings.HasPrefix(s, concatPrefix) {
+	if !strings.ContainsAny(s, "/;") && !strings.HasPrefix(s, concatPrefix) {
 		return s
 	}
 	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "/", `\057`, ";", `\073`)
