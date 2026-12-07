@@ -227,7 +227,7 @@ func (p *Plugin) CompleteMixed(ctx context.Context, r Reading) []OkuriCompletion
 			}
 			k := [2]string{oc.Reading, oc.Okuri}
 			if u != nil && !seen[k] {
-				if _, at, ok := u.recencyOkuri(oc.Reading, oc.Okuri); ok {
+				if at, ok := u.recencyOkuri(oc.Reading, oc.Okuri); ok {
 					it.group, it.at = 1, at
 				}
 			}

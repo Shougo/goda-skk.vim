@@ -218,28 +218,23 @@ func (o *candidateOrder) orders() func(typ HenkanType, reading, word string) str
 	return func(typ HenkanType, reading, word string) string {
 		o.mu.Lock()
 		defer o.mu.Unlock()
-		for _, e := range o.entries[orderKey{typ, reading}] {
-			if e.Word == word {
-				return e.Order
-			}
-		}
-		return ""
+		return o.find(typ, reading, word)
 	}
 }
 
-// orderOf returns how the word of a reading is ordered: orderPin,
-// orderDemote, or "".
-func (o *candidateOrder) orderOf(typ HenkanType, reading, word string) string {
-	if o == nil {
-		return ""
-	}
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	o.load()
+// find returns the order of the word of a reading, of the file read last.
+// The caller holds o.mu.
+func (o *candidateOrder) find(typ HenkanType, reading, word string) string {
 	for _, e := range o.entries[orderKey{typ, reading}] {
 		if e.Word == word {
 			return e.Order
 		}
 	}
 	return ""
+}
+
+// orderOf returns how the word of a reading is ordered: orderPin,
+// orderDemote, or "".
+func (o *candidateOrder) orderOf(typ HenkanType, reading, word string) string {
+	return o.orders()(typ, reading, word)
 }
