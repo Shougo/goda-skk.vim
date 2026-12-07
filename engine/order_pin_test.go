@@ -140,3 +140,28 @@ func TestCompleteOrder(t *testing.T) {
 		t.Errorf("marks: %q %q", OrderMark(OrderPin), OrderMark(OrderDemote))
 	}
 }
+
+// Of a reading with okurigana learned, the candidate pinned comes first in
+// CompleteMixed, as in a conversion, though another one was learned after.
+func TestCompleteMixedPinned(t *testing.T) {
+	dict := memDict{
+		ari:  map[string][]string{"みt": {"見", "観"}},
+		nasi: map[string][]string{"みた": {"三田"}, "みたけ": {"御岳"}},
+	}
+	keymaps := map[string]map[string]string{"henkan": {"<c-p>": "pin"}}
+	s := newSim(t, Config{Dictionaries: []Dictionary{dict}, Keymaps: keymaps})
+	s.typ("MiTa <c-p><c-g><c-g>") // 観 pinned
+	s.typ("MiTa <c-j>")           // 見 learned
+	s.typ("MiTa")
+	if s.preedit() != "▼観た" {
+		t.Errorf("conversion: %q", s.preedit())
+	}
+	s.typ("<c-g><c-g>")
+	var got []string
+	for _, c := range s.p.CompleteMixed(context.Background(), Reading{Kana: "みた"}) {
+		got = append(got, c.Candidate+c.Okuri)
+	}
+	if want := []string{"観た", "三田", "見た", "御岳"}; !slices.Equal(got, want) {
+		t.Errorf("complete mixed: %q, want %q", got, want)
+	}
+}
