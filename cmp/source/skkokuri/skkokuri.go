@@ -8,7 +8,6 @@ package skkokuri
 import (
 	"context"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/Shougo/goda-cmp.vim/cmp"
 	"github.com/Shougo/goda.vim/sdk"
@@ -84,9 +83,7 @@ func (s source) Gather(ctx context.Context, _ sdk.Host, c *cmp.Context) (cmp.Gat
 			it.Abbr = m + it.Word
 		}
 		if s.params.ShowReading {
-			// The reading ends with the romaji of the okurigana ("おくr").
-			stem := strings.TrimRightFunc(oc.Reading, func(r rune) bool { return r < utf8.RuneSelf })
-			it.Menu = stem + "*" + oc.Okuri
+			it.Menu = oc.SplitReading()
 		}
 		g.Items = append(g.Items, it)
 	}

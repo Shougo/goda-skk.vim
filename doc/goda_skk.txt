@@ -997,6 +997,8 @@ okuri		Of "skk": put the candidates with okurigana too, those of
 	autocmd User goda-skk-enable-pre
 	      \   let b:prev_config = goda_cmp#get_buffer()
 	      \ | call goda_cmp#patch_buffer(#{sources: ['skk']})
+	autocmd User goda-skk-disable-post
+	      \   call goda_cmp#set_buffer(get(b:, 'prev_config', {}))
 <
 
 The author's configuration of goda-cmp.vim completes with them:

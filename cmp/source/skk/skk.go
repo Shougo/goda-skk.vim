@@ -31,7 +31,6 @@ package skk
 import (
 	"context"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/Shougo/goda-cmp.vim/cmp"
 	"github.com/Shougo/goda.vim/sdk"
@@ -139,11 +138,7 @@ func (s source) Gather(ctx context.Context, _ sdk.Host, c *cmp.Context) (cmp.Gat
 			it.Abbr = m + word
 		}
 		if s.params.ShowReading {
-			it.Menu = co.Reading
-			if co.Okuri != "" {
-				// The reading ends with the romaji of the okurigana ("おくr").
-				it.Menu = strings.TrimRightFunc(co.Reading, func(r rune) bool { return r < utf8.RuneSelf }) + "*" + co.Okuri
-			}
+			it.Menu = co.SplitReading()
 		}
 		g.Items = append(g.Items, it)
 	}

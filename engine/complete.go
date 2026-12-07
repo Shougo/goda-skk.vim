@@ -145,6 +145,16 @@ type OkuriCompletion struct {
 	Order string
 }
 
+// SplitReading is the reading of oc split as SKK writes it, its stem and
+// its okurigana ("おく*り" for 送り); the reading without okurigana.
+func (oc OkuriCompletion) SplitReading() string {
+	if oc.Okuri == "" {
+		return oc.Reading
+	}
+	// The stem ends with the romaji of the okurigana ("おくr").
+	return strings.TrimRightFunc(oc.Reading, func(r rune) bool { return r < utf8.RuneSelf }) + "*" + oc.Okuri
+}
+
 // CompleteOkuri returns the candidates with okurigana of r, for each way
 // to split it, the longest stem first; those of the okuri block of the
 // okurigana (see lookupOkuri of jisyo) first.

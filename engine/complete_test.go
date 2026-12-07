@@ -291,3 +291,18 @@ func TestCompleteMixed(t *testing.T) {
 		t.Errorf("mixed with a feed: %v, want %v", got, want)
 	}
 }
+
+func TestSplitReading(t *testing.T) {
+	for _, tc := range []struct {
+		oc   OkuriCompletion
+		want string
+	}{
+		{OkuriCompletion{Reading: "おくr", Okuri: "り"}, "おく*り"},
+		{OkuriCompletion{Reading: "あt", Okuri: "たり"}, "あ*たり"},
+		{OkuriCompletion{Reading: "かんじ"}, "かんじ"},
+	} {
+		if got := tc.oc.SplitReading(); got != tc.want {
+			t.Errorf("%+v: %q, want %q", tc.oc, got, tc.want)
+		}
+	}
+}
