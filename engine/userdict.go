@@ -139,6 +139,20 @@ func (u *UserDictionary) recency(word string) (int64, bool) {
 	return at, ok
 }
 
+// recencyOkuri is recency of a reading with okurigana typed with okuri,
+// with the candidate learned last for it (the first of its okuri block, or
+// of the reading without one).
+func (u *UserDictionary) recencyOkuri(word, okuri string) (string, int64, bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	cs := u.j.lookupOkuri(word, okuri)
+	at, ok := u.ariAt[word]
+	if len(cs) == 0 || !ok {
+		return "", 0, false
+	}
+	return cs[0], at, true
+}
+
 // Purge removes candidate from the candidates of word, with those of the
 // same word whatever their annotations (see candidateWord), its okuri
 // blocks included, and writes the file.

@@ -1,7 +1,8 @@
 // Package skk is the goda-cmp.vim source "skk" of goda-skk.vim: it completes
 // the reading being typed (▽) with the candidates of the readings that start
 // with it, as skkeleton's ddc.vim source skkeleton did. Those learned in this
-// Vim come first. Package skkokuri has the source with okurigana.
+// Vim come first. Package skkokuri has the source with okurigana; with the
+// parameter okuri, this source has those too, mixed with the others.
 //
 // The source asks the input method directly, so the input method must be
 // in the binary of goda-cmp.vim:
@@ -30,6 +31,7 @@ package skk
 import (
 	"context"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Shougo/goda-cmp.vim/cmp"
 	"github.com/Shougo/goda.vim/sdk"
@@ -38,6 +40,7 @@ import (
 )
 
 type data struct {
+	typ       engine.HenkanType
 	reading   string
 	candidate string
 	inserted  string
@@ -49,6 +52,13 @@ type Params struct {
 	// ShowReading puts the reading of each candidate in the menu of its
 	// item ("かんじ" for 漢字), instead of the mark of the source.
 	ShowReading bool `json:"showReading"`
+	// Okuri puts the candidates with okurigana too, those of the source
+	// skkokuri (use it without that source), mixed with the others so
+	// that the long readings do not push them down; and those learned
+	// first, whatever they are (see engine.Plugin.CompleteMixed). With
+	// ShowReading, the reading of those is split as SKK writes it
+	// ("おく*り" for 送り).
+	Okuri bool `json:"okuri"`
 }
 
 type source struct {
@@ -62,7 +72,7 @@ func New(p *engine.Plugin) cmp.Source { return source{p: p} }
 func (source) Name() string { return "skk" }
 
 // WithParams sets the parameters from Vim script (sourceParams), by their
-// JSON names: {"showReading": true}.
+// JSON names: {"showReading": true, "okuri": true}.
 func (s source) WithParams(p cmp.Params) (any, error) {
 	np, err := cmp.PatchParams(s.params, p)
 	if err != nil {
@@ -89,10 +99,32 @@ func (s source) Gather(ctx context.Context, _ sdk.Host, c *cmp.Context) (cmp.Gat
 		return g, nil
 	}
 	g.Start = len(c.Input) - len(r.PreEdit)
-	for _, co := range s.p.Complete(ctx, r) {
+	var cs []engine.OkuriCompletion
+	if s.params.Okuri {
+		cs = s.p.CompleteMixed(ctx, r)
+	} else {
+		for _, co := range s.p.Complete(ctx, r) {
+			cs = append(cs, engine.OkuriCompletion{Reading: co.Reading, Candidate: co.Candidate})
+		}
+	}
+	// seen: the words put, which the others do not repeat (当たり of あたり,
+	// and of あたr with り).
+	seen := map[string]bool{}
+	for _, co := range cs {
 		word, note := engine.CandidateWord(co.Candidate)
 		if word == "" {
 			continue
+		}
+		word += co.Okuri
+		if s.params.Okuri {
+			if seen[word] {
+				continue
+			}
+			seen[word] = true
+		}
+		d := data{engine.OkuriNasi, co.Reading, co.Candidate, word}
+		if co.Okuri != "" {
+			d.typ = engine.OkuriAri
 		}
 		it := cmp.Item{
 			Word: word,
@@ -100,10 +132,14 @@ func (s source) Gather(ctx context.Context, _ sdk.Host, c *cmp.Context) (cmp.Gat
 			Dup:  1,
 			// Matchers that compare with what is typed keep the items.
 			FilterText: r.PreEdit,
-			UserData:   data{co.Reading, co.Candidate, word},
+			UserData:   d,
 		}
 		if s.params.ShowReading {
 			it.Menu = co.Reading
+			if co.Okuri != "" {
+				// The reading ends with the romaji of the okurigana ("おくr").
+				it.Menu = strings.TrimRightFunc(co.Reading, func(r rune) bool { return r < utf8.RuneSelf }) + "*" + co.Okuri
+			}
 		}
 		g.Items = append(g.Items, it)
 	}
@@ -113,7 +149,7 @@ func (s source) Gather(ctx context.Context, _ sdk.Host, c *cmp.Context) (cmp.Gat
 // OnCompleteDone learns the candidate, which kakuteiUndo can take back.
 func (s source) OnCompleteDone(ctx context.Context, h sdk.Host, a cmp.DoneArgs) error {
 	if d, ok := a.Item.UserData.(data); ok {
-		s.p.CompleteDone(ctx, h, engine.OkuriNasi, d.reading, d.candidate, d.inserted)
+		s.p.CompleteDone(ctx, h, d.typ, d.reading, d.candidate, d.inserted)
 	}
 	return nil
 }

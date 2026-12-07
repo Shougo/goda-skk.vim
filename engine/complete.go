@@ -155,6 +155,83 @@ func (p *Plugin) CompleteOkuri(ctx context.Context, r Reading) []OkuriCompletion
 	return out
 }
 
+// CompleteMixed returns the candidates of Complete and those of
+// CompleteOkuri (with Okuri; "" for the former) together, so that those
+// with okurigana do not all come after the long readings (▽あたり: 当たり前,
+// 当たり籤, ..., and then 中り). They are in this order, each group in that
+// of Complete or CompleteOkuri:
+//
+//  1. Those learned (see Complete), the latest first, whatever they are.
+//  2. Those of the reading typed (あたり: 当たり).
+//  3. Those with okurigana of the longest stem (あた*り: 中り).
+//  4. The others without okurigana, of longer readings (あたりまえ: 当たり前).
+//  5. The others with okurigana (あ*たり: 会たり).
+//
+// The readings learned in the user dictionary file have no order between
+// those with okurigana and those without: of the same line, those
+// without come first.
+func (p *Plugin) CompleteMixed(ctx context.Context, r Reading) []OkuriCompletion {
+	type item struct {
+		OkuriCompletion
+		group int
+		at    int64
+	}
+	typed := []string{r.Kana}
+	if r.Feed != "" {
+		typed = p.feedPrefixes(r)
+	}
+	u := p.lib.user
+	var items []item
+	// learned: Complete puts first the first candidate of each reading
+	// learned, once.
+	learned, head := map[string]bool{}, true
+	for _, c := range p.Complete(ctx, r) {
+		it := item{OkuriCompletion: OkuriCompletion{Reading: c.Reading, Candidate: c.Candidate}, group: 4}
+		if head && u != nil && !learned[c.Reading] {
+			if at, ok := u.recency(c.Reading); ok {
+				learned[c.Reading] = true
+				it.group, it.at = 1, at
+			}
+		}
+		if it.group != 1 {
+			head = false
+			if slices.Contains(typed, c.Reading) {
+				it.group = 2
+			}
+		}
+		items = append(items, it)
+	}
+	// Romaji not yet kana: the okurigana is not known.
+	if r.Feed == "" {
+		for _, oc := range p.CompleteOkuri(ctx, r) {
+			it := item{OkuriCompletion: oc, group: 5}
+			if utf8.RuneCountInString(oc.Okuri) == 1 {
+				it.group = 3
+			}
+			if u != nil {
+				if c, at, ok := u.recencyOkuri(oc.Reading, oc.Okuri); ok && candidateWord(c) == candidateWord(oc.Candidate) {
+					it.group, it.at = 1, at
+				}
+			}
+			items = append(items, it)
+		}
+	}
+	slices.SortStableFunc(items, func(a, b item) int {
+		if a.group != b.group {
+			return cmp.Compare(a.group, b.group)
+		}
+		if a.group == 1 {
+			return cmp.Compare(b.at, a.at)
+		}
+		return 0
+	})
+	out := make([]OkuriCompletion, len(items))
+	for i, it := range items {
+		out[i] = it.OkuriCompletion
+	}
+	return out
+}
+
 // Lookup returns the candidates of word, from every dictionary.
 func (p *Plugin) Lookup(ctx context.Context, typ HenkanType, word string) []string {
 	return p.lib.lookup(ctx, typ, word, nil)
