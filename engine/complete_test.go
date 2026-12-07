@@ -49,7 +49,7 @@ func TestComplete(t *testing.T) {
 	s.typ("<c-g>Okuri")
 	r, _ = s.p.Reading()
 	oc := s.p.CompleteOkuri(ctx, r)
-	if len(oc) != 1 || oc[0] != (OkuriCompletion{"おくr", "送", "り"}) {
+	if len(oc) != 1 || oc[0] != (OkuriCompletion{Reading: "おくr", Candidate: "送", Okuri: "り"}) {
 		t.Errorf("okuri: %+v", oc)
 	}
 	// Choosing a candidate: no reading.

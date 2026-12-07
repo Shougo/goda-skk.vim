@@ -58,7 +58,7 @@ func TestNoLearnComplete(t *testing.T) {
 	ctx := context.Background()
 	s.typ("Kan")
 	r, _ := s.p.Reading()
-	if cs := s.p.Complete(ctx, r); !slices.Contains(cs, Completion{"かんじょう", "勘定"}) {
+	if cs := s.p.Complete(ctx, r); !slices.Contains(cs, Completion{Reading: "かんじょう", Candidate: "勘定"}) {
 		t.Fatalf("complete: %v", cs)
 	}
 	s.line = "勘定"

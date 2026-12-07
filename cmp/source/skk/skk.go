@@ -134,6 +134,10 @@ func (s source) Gather(ctx context.Context, _ sdk.Host, c *cmp.Context) (cmp.Gat
 			FilterText: r.PreEdit,
 			UserData:   d,
 		}
+		// Pinned ★ and demoted ↓, as the list of candidates shows them.
+		if m := engine.OrderMark(co.Order); m != "" {
+			it.Abbr = m + word
+		}
 		if s.params.ShowReading {
 			it.Menu = co.Reading
 			if co.Okuri != "" {

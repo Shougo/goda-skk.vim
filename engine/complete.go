@@ -27,6 +27,9 @@ type Reading struct {
 type Completion struct {
 	Reading   string
 	Candidate string
+	// Order is OrderPin for a candidate pinned for its reading, OrderDemote
+	// for one demoted, and "" for the others.
+	Order string
 }
 
 // Reading returns the reading being typed, or false when none is (or the
@@ -64,10 +67,14 @@ func (p *Plugin) Complete(ctx context.Context, r Reading) []Completion {
 	learned := map[string]int64{}
 	p.lib.recency(learned, entries)
 	sortByRecency(entries, learned)
+	order := p.lib.order.orders()
+	completion := func(reading, c string) Completion {
+		return Completion{reading, c, order(OkuriNasi, reading, candidateWord(c))}
+	}
 	var out []Completion
 	for _, e := range entries {
 		if _, ok := learned[e.Word]; ok && len(e.Candidates) > 0 {
-			out = append(out, Completion{e.Word, e.Candidates[0]})
+			out = append(out, completion(e.Word, e.Candidates[0]))
 		}
 	}
 	for _, e := range entries {
@@ -76,7 +83,7 @@ func (p *Plugin) Complete(ctx context.Context, r Reading) []Completion {
 			cs = cs[1:]
 		}
 		for _, c := range cs {
-			out = append(out, Completion{e.Word, c})
+			out = append(out, completion(e.Word, c))
 		}
 	}
 	return out
@@ -133,6 +140,9 @@ type OkuriCompletion struct {
 	Reading   string
 	Candidate string
 	Okuri     string
+	// Order: that of Completion. The order of a candidate with okurigana is
+	// that of its stem ("たべr": "食").
+	Order string
 }
 
 // CompleteOkuri returns the candidates with okurigana of r, for each way
@@ -140,6 +150,7 @@ type OkuriCompletion struct {
 // okurigana (see lookupOkuri of jisyo) first.
 func (p *Plugin) CompleteOkuri(ctx context.Context, r Reading) []OkuriCompletion {
 	kana := []rune(r.Kana)
+	order := p.lib.order.orders()
 	var out []OkuriCompletion
 	for i := len(kana) - 1; i >= 1; i-- {
 		okuri := string(kana[i:])
@@ -149,7 +160,7 @@ func (p *Plugin) CompleteOkuri(ctx context.Context, r Reading) []OkuriCompletion
 			continue
 		}
 		for _, c := range p.lib.lookupBlocks(ctx, word, okuri) {
-			out = append(out, OkuriCompletion{word, c, okuri})
+			out = append(out, OkuriCompletion{word, c, okuri, order(OkuriAri, word, candidateWord(c))})
 		}
 	}
 	return out
@@ -161,7 +172,8 @@ func (p *Plugin) CompleteOkuri(ctx context.Context, r Reading) []OkuriCompletion
 // 当たり籤, ..., and then 中り). They are in this order, each group in that
 // of Complete or CompleteOkuri:
 //
-//  1. Those learned (see Complete), the latest first, whatever they are.
+//  1. Those learned (see Complete), the latest first, whatever they are:
+//     of each reading learned, its first candidate (the one pinned if any).
 //  2. Those of the reading typed (あたり: 当たり).
 //  3. Those with okurigana of the longest stem (あた*り: 中り).
 //  4. The others without okurigana, of longer readings (あたりまえ: 当たり前).
@@ -186,7 +198,7 @@ func (p *Plugin) CompleteMixed(ctx context.Context, r Reading) []OkuriCompletion
 	// learned, once.
 	learned, head := map[string]bool{}, true
 	for _, c := range p.Complete(ctx, r) {
-		it := item{OkuriCompletion: OkuriCompletion{Reading: c.Reading, Candidate: c.Candidate}, group: 4}
+		it := item{OkuriCompletion: OkuriCompletion{Reading: c.Reading, Candidate: c.Candidate, Order: c.Order}, group: 4}
 		if head && u != nil && !learned[c.Reading] {
 			if at, ok := u.recency(c.Reading); ok {
 				learned[c.Reading] = true
@@ -203,16 +215,23 @@ func (p *Plugin) CompleteMixed(ctx context.Context, r Reading) []OkuriCompletion
 	}
 	// Romaji not yet kana: the okurigana is not known.
 	if r.Feed == "" {
+		// seen: the readings and okurigana of which the first candidate was
+		// put. That of a reading learned comes first, as the first
+		// candidate of Complete: the one pinned if any (CompleteOkuri
+		// orders them), else the last learned.
+		seen := map[[2]string]bool{}
 		for _, oc := range p.CompleteOkuri(ctx, r) {
 			it := item{OkuriCompletion: oc, group: 5}
 			if utf8.RuneCountInString(oc.Okuri) == 1 {
 				it.group = 3
 			}
-			if u != nil {
-				if c, at, ok := u.recencyOkuri(oc.Reading, oc.Okuri); ok && candidateWord(c) == candidateWord(oc.Candidate) {
+			k := [2]string{oc.Reading, oc.Okuri}
+			if u != nil && !seen[k] {
+				if _, at, ok := u.recencyOkuri(oc.Reading, oc.Okuri); ok {
 					it.group, it.at = 1, at
 				}
 			}
+			seen[k] = true
 			items = append(items, it)
 		}
 	}

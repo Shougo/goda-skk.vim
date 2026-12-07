@@ -18,8 +18,11 @@ import (
 // Editor is the line the keys go to, as Vim has it, and the functions of
 // Vim the plugin called.
 type Editor struct {
-	t     *testing.T
-	P     *engine.Plugin
+	t *testing.T
+	P *engine.Plugin
+	// Dir has the user dictionary ("user") and the order file
+	// ("user.order").
+	Dir   string
 	Line  string
 	Calls []string
 	on    bool
@@ -83,7 +86,7 @@ func New(t *testing.T) *Editor {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &Editor{t: t, P: p}
+	e := &Editor{t: t, P: p, Dir: dir}
 	e.Key("enable")
 	return e
 }

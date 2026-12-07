@@ -79,6 +79,10 @@ func (s source) Gather(ctx context.Context, _ sdk.Host, c *cmp.Context) (cmp.Gat
 			FilterText: r.PreEdit,
 			UserData:   data{oc.Reading, oc.Candidate, word + oc.Okuri},
 		}
+		// Pinned ★ and demoted ↓, as the list of candidates shows them.
+		if m := engine.OrderMark(oc.Order); m != "" {
+			it.Abbr = m + it.Word
+		}
 		if s.params.ShowReading {
 			// The reading ends with the romaji of the okurigana ("おくr").
 			stem := strings.TrimRightFunc(oc.Reading, func(r rune) bool { return r < utf8.RuneSelf })

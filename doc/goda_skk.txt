@@ -887,11 +887,14 @@ being typed (▽):
 		skkeleton_okuri.
 
 A completion accepted is learned, and kakuteiUndo takes it back.  The
-sources say where the reading starts (goda-cmp.vim's CompletePositioner), so
-the keywordPattern does not matter to them.  The completed word is the
-pre-edit, "▽" included: with MaxAutoCompleteLength, a long reading, which
-is converted as a phrase (|goda-skk-karukan|) rather than completed, does
-not complete automatically.
+candidates pinned and demoted (|goda-skk-key-functions| pin and demote) are
+marked "★" and "↓" before their words in the menu, as in the list of
+candidates; the words inserted have no marks.  The sources say where the
+reading starts (goda-cmp.vim's CompletePositioner), so the keywordPattern
+does not matter to them.  The completed word is the pre-edit, "▽"
+included: with MaxAutoCompleteLength, a long reading, which is converted as a
+phrase (|goda-skk-karukan|) rather than completed, does not complete
+automatically.
 
 They ask the input method directly, so it is in the binary of goda-cmp.vim:
 the configuration of goda-cmp.vim makes the plugin too (package engine),
