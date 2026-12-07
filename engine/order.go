@@ -47,6 +47,13 @@ const (
 	orderDemote = "demote"
 )
 
+// The orders of the candidates pinned and demoted (the key functions pin
+// and demote), as Completion.Order and OkuriCompletion.Order.
+const (
+	OrderPin    = orderPin
+	OrderDemote = orderDemote
+)
+
 func newCandidateOrder(path string) *candidateOrder {
 	return &candidateOrder{path: path}
 }
@@ -185,6 +192,39 @@ func (o *candidateOrder) apply(typ HenkanType, reading string, cands []string) [
 		return rank[candidateWord(a)] - rank[candidateWord(b)]
 	})
 	return out
+}
+
+// OrderMark returns the mark of an order: "★" for OrderPin, "↓" for
+// OrderDemote (as vim-caskk shows them), "" for the others.
+func OrderMark(order string) string {
+	switch order {
+	case orderPin:
+		return "★"
+	case orderDemote:
+		return "↓"
+	}
+	return ""
+}
+
+// orders returns orderOf, the file read again only once (when it changed):
+// for the many candidates of a completion.
+func (o *candidateOrder) orders() func(typ HenkanType, reading, word string) string {
+	if o == nil {
+		return func(HenkanType, string, string) string { return "" }
+	}
+	o.mu.Lock()
+	o.load()
+	o.mu.Unlock()
+	return func(typ HenkanType, reading, word string) string {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		for _, e := range o.entries[orderKey{typ, reading}] {
+			if e.Word == word {
+				return e.Order
+			}
+		}
+		return ""
+	}
 }
 
 // orderOf returns how the word of a reading is ordered: orderPin,

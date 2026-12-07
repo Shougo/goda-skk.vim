@@ -1,6 +1,8 @@
 package skk
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -96,5 +98,35 @@ func TestOkuri(t *testing.T) {
 	e.Type("Kan")
 	if got := sourcetest.Words(e.Gather(s)); !slices.Equal(got, []string{"考え", "漢字", "感じ"}) {
 		t.Errorf("without okurigana: %v", got)
+	}
+}
+
+// Pinned ★ and demoted ↓ before the word, which is inserted as it is.
+func TestOrderMark(t *testing.T) {
+	e := sourcetest.New(t)
+	if err := os.WriteFile(filepath.Join(e.Dir, "user.order"), []byte(
+		`{"type":"okurinasi","reading":"かんじ","word":"感じ","order":"pin"}`+"\n"+
+			`{"type":"okurinasi","reading":"かんじ","word":"漢字","order":"demote"}`+"\n"+
+			`{"type":"okuriari","reading":"おくr","word":"贈","order":"pin"}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := e.WithParams(New(e.P), cmp.Params{"okuri": true})
+	e.Type("Kan")
+	g := e.Gather(s)
+	var got []string
+	for _, it := range g.Items {
+		got = append(got, it.Word+"|"+it.Abbr)
+	}
+	if want := []string{"考え|", "感じ|★感じ", "漢字|↓漢字"}; !slices.Equal(got, want) {
+		t.Errorf("items: %q, want %q", got, want)
+	}
+	e.Key("cancel")
+	e.Type("Okuri")
+	got = got[:0]
+	for _, it := range e.Gather(s).Items {
+		got = append(got, it.Word+"|"+it.Abbr)
+	}
+	if want := []string{"贈り|★贈り", "送り|"}; !slices.Equal(got, want) {
+		t.Errorf("items with okurigana: %q, want %q", got, want)
 	}
 }

@@ -103,3 +103,40 @@ func TestPinDemote(t *testing.T) {
 		t.Errorf("no file: %q", s.res.Popup)
 	}
 }
+
+// The completions say which candidates are pinned and demoted.
+func TestCompleteOrder(t *testing.T) {
+	dict := memDict{
+		ari:  map[string][]string{"みt": {"見", "観"}},
+		nasi: map[string][]string{"かんじ": {"漢字", "感じ", "幹事"}},
+	}
+	keymaps := map[string]map[string]string{"henkan": {"<c-p>": "pin", "<c-d>": "demote"}}
+	s := newSim(t, Config{Dictionaries: []Dictionary{dict}, Keymaps: keymaps})
+	s.typ("Kanji <c-d><c-j>Kanji  <c-p><c-j>MiTa<c-p><c-j>")
+	ctx := context.Background()
+	var got []string
+	for _, c := range s.p.Complete(ctx, Reading{Kana: "かんじ"}) {
+		got = append(got, c.Candidate+":"+c.Order)
+	}
+	if want := []string{"幹事:pin", "感じ:", "漢字:demote"}; !slices.Equal(got, want) {
+		t.Errorf("complete: %q, want %q", got, want)
+	}
+	got = got[:0]
+	for _, c := range s.p.CompleteOkuri(ctx, Reading{Kana: "みた"}) {
+		got = append(got, c.Candidate+c.Okuri+":"+c.Order)
+	}
+	if want := []string{"見た:pin", "観た:"}; !slices.Equal(got, want) {
+		t.Errorf("complete okuri: %q, want %q", got, want)
+	}
+	// Mixed: kept.
+	got = got[:0]
+	for _, c := range s.p.CompleteMixed(ctx, Reading{Kana: "かんじ"}) {
+		got = append(got, c.Candidate+":"+c.Order)
+	}
+	if !slices.Contains(got, "幹事:pin") || !slices.Contains(got, "漢字:demote") {
+		t.Errorf("complete mixed: %q", got)
+	}
+	if OrderMark(OrderPin) != "★" || OrderMark(OrderDemote) != "↓" || OrderMark("") != "" {
+		t.Errorf("marks: %q %q", OrderMark(OrderPin), OrderMark(OrderDemote))
+	}
+}

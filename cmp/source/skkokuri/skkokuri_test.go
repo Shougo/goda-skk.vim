@@ -1,6 +1,8 @@
 package skkokuri
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -48,5 +50,22 @@ func TestShowReading(t *testing.T) {
 	r := e.WithParams(s, cmp.Params{"showReading": true})
 	if got := sourcetest.Menus(e.Gather(r)); !slices.Equal(got, []string{"おく*り", "おく*り"}) {
 		t.Errorf("menus: %q", got)
+	}
+}
+
+// A candidate pinned is marked ★ before the word.
+func TestOrderMark(t *testing.T) {
+	e := sourcetest.New(t)
+	line := `{"type":"okuriari","reading":"おくr","word":"贈","order":"pin"}` + "\n"
+	if err := os.WriteFile(filepath.Join(e.Dir, "user.order"), []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.Type("Okuri")
+	var got []string
+	for _, it := range e.Gather(New(e.P)).Items {
+		got = append(got, it.Word+"|"+it.Abbr)
+	}
+	if want := []string{"贈り|★贈り", "送り|"}; !slices.Equal(got, want) {
+		t.Errorf("items: %q, want %q", got, want)
 	}
 }
