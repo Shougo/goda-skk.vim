@@ -143,14 +143,14 @@ which shells take as one; what the job shows is not checked.
 ==============================================================================
 MAPPINGS                                                   *goda-skk-mappings*
 
-<Plug>(goda-skk-enable)                             *<Plug>(goda-skk-enable)*
+<Plug>(goda-skk-enable)                              *<Plug>(goda-skk-enable)*
 		Enable the input method.  While it is enabled and something is
 		typed, confirm it (as <C-j> does).
 
-<Plug>(goda-skk-disable)                           *<Plug>(goda-skk-disable)*
+<Plug>(goda-skk-disable)                            *<Plug>(goda-skk-disable)*
 		Confirm what is typed and disable the input method.
 
-<Plug>(goda-skk-toggle)                             *<Plug>(goda-skk-toggle)*
+<Plug>(goda-skk-toggle)                              *<Plug>(goda-skk-toggle)*
 		Enable or disable the input method.
 
 They are |:map!| and |:tmap| mappings: insert mode, the command line and
@@ -325,8 +325,8 @@ goda_skk#popup#config({config})                      *goda_skk#popup#config()*
 			border and the padding are counted to fit it on the
 			screen.
 
-For example, with a border: >vim
-
+For example, with a border:
+>vim
 	call goda_skk#popup#config(#{
 	      \   opts: has('nvim') ? #{border: 'rounded'} : #{border: []},
 	      \ })
@@ -354,8 +354,8 @@ goda_skk#state_popup#enable()                  *goda_skk#state_popup#enable()*
 goda_skk#state_popup#disable()                *goda_skk#state_popup#disable()*
 		Show the popup, or not.
 
-For example: >vim
-
+For example:
+>vim
 	call goda_skk#state_popup#config(#{
 	      \   labels: {
 	      \     'input': #{
@@ -386,8 +386,8 @@ For example: >vim
 	      \ })
 	call goda_skk#state_popup#enable()
 <
-A color for each mode, as the cursor colors of ddskk: >vim
-
+A color for each mode, as the cursor colors of ddskk:
+>vim
 	highlight SkkHira guifg=#ffffff guibg=#8b3e2f
 	highlight SkkKata guifg=#ffffff guibg=#228b22
 	call goda_skk#state_popup#config(#{
@@ -537,12 +537,12 @@ dictionary file).  So are they in the user dictionary: a candidate learned
 takes the place of the others of its word, and purgeCandidate
 (|goda-skk-key-functions|) removes them all.
 
-engine.NewJisyo({path}, {encoding})
+engine.NewJisyo({path}, {encoding})                           *goda-skk-jisyo*
 		A dictionary file in the SKK format, read in the background
 		when the binary starts.  {encoding}: "utf-8", "euc-jp", or ""
 		to detect them.
 
-engine.NewTSV({path})                                       *goda-skk-tsv*
+engine.NewTSV({path})                                           *goda-skk-tsv*
 		A dictionary file in the TSV format of the user
 		dictionaries of Mozc (and of the IMEs of its family), as
 		NewJisyo: a line is "reading<Tab>word<Tab>part of
@@ -555,19 +555,20 @@ engine.NewTSV({path})                                       *goda-skk-tsv*
 		okurigana: "はしる<Tab>走る" converts "Hashiru", not
 		"HashiRu".  The encoding is detected as that of NewJisyo.
 
-{dictionary}.AutoReload()                            *goda-skk-autoreload*
+{dictionary}.AutoReload()                                *goda-skk-autoreload*
 		Read the dictionary file of NewJisyo or NewTSV again when
 		it changes (its time or size): a file that a program
 		writes (rates, the names of a project) gives what it has
 		now.  Each lookup looks at the file, and a change is read
 		in the background: the lookups until it is read give the
 		contents before.  A file that is not there yet gives no
-		candidates until it is: >go
+		candidates until it is:
+>go
 	engine.NewTSV("~/.skk/rates.tsv").AutoReload(),
 	engine.NewJisyo("~/.skk/SKK-JISYO.mine", "").AutoReload(),
 <
 
-                                                    *goda-skk-conjugation*
+                                                        *goda-skk-conjugation*
 		A conjugation dictionary (skk-verb-adjective-dictionary
 		of vim-caskk) has the stems of verbs and adjectives
 		without okurigana, their conjugation as the annotation: >
@@ -585,7 +586,7 @@ engine.NewTSV({path})                                       *goda-skk-tsv*
 		dictionary has the stem then ("おも /思;@verb-5-w/"),
 		for every okurigana.
 
-skkserv.New({params})                                   *goda-skk-skkserv*
+skkserv.New({params})                                       *goda-skk-skkserv*
 		An SKK server (skkserv, yaskkserv2, ...), package
 		github.com/Shougo/goda-skk.vim/dictionary/skkserv; as
 		skkeleton's source skk_server.  {params} (skkserv.Params):
@@ -598,7 +599,7 @@ skkserv.New({params})                                   *goda-skk-skkserv*
 		cannot be reached is tried again every few seconds only, so
 		that typing does not wait for it.
 
-google.New({params})                                     *goda-skk-google*
+google.New({params})                                         *goda-skk-google*
 		Google Japanese Input (Google CGI API for Japanese Input),
 		package github.com/Shougo/goda-skk.vim/dictionary/google; as
 		skkeleton's source google_japanese_input.  It converts
@@ -609,7 +610,7 @@ google.New({params})                                     *goda-skk-google*
 		URL		the API (default google.DefaultURL)
 		A request not answered in time gives nothing.
 
-convserver.New({params})                             *goda-skk-convserver*
+convserver.New({params})                                 *goda-skk-convserver*
 		A server of kana-kanji conversion with the API of
 		karukan-server (|goda-skk-karukan|): POST
 		/api/kanji/convert {"hiragana", "context",
@@ -660,9 +661,9 @@ convserver.New({params})                             *goda-skk-convserver*
 		localhost.  For a server on another machine, set
 		ContextLength to send it there.
 
-karukan.New({params})                                   *goda-skk-karukan*
+karukan.New({params})                                       *goda-skk-karukan*
 		Neural kana-kanji conversion by karukan-server of karukan
-		(https://github.com/togatoga/karukan), a small language
+		("https://github.com/togatoga/karukan"), a small language
 		model run by llama.cpp on the local machine; package
 		github.com/Shougo/goda-skk.vim/dictionary/karukan.  It is
 		a dictionary of |goda-skk-convserver| (errors and the
@@ -678,8 +679,8 @@ karukan.New({params})                                   *goda-skk-karukan*
 		Candidates, ContextLength, OkuriAri, Margin, Timeout
 				as those of |goda-skk-convserver|
 		karukan-server is built from the karukan repository (Rust
-		1.95 or later, cmake, a C/C++ compiler, and clang): >sh
-
+		1.95 or later, cmake, a C/C++ compiler, and clang):
+>sh
 	cargo build --release -p karukan-cli --bin karukan-server
 	./target/release/karukan-server
 <
@@ -687,8 +688,8 @@ karukan.New({params})                                   *goda-skk-karukan*
 		the first time, and loads them in a few seconds when it
 		starts; the dictionaries before it work meanwhile.
 		To start it when you log in, on Linux with systemd, as a
-		user service: >sh
-
+		user service:
+>sh
 	install -Dm755 target/release/karukan-server \
 	    ~/.local/bin/karukan-server
 	mkdir -p ~/.config/systemd/user
@@ -708,9 +709,9 @@ karukan.New({params})                                   *goda-skk-karukan*
 <
 		Its log: `journalctl --user -u karukan-server`.
 
-sweet.New({params})                                       *goda-skk-sweet*
+sweet.New({params})                                           *goda-skk-sweet*
 		Kana-kanji conversion by sweet-server of Sweet IME
-		(https://github.com/frost-1256/sweet-ime): a lattice of
+		("https://github.com/frost-1256/sweet-ime"): a lattice of
 		the dictionaries of Mozc and SudachiDict, reranked by a
 		small language model (zenz) when it is given one, in a few
 		milliseconds on the local machine; package
@@ -729,14 +730,14 @@ sweet.New({params})                                       *goda-skk-sweet*
 		How to build sweet-server, its system dictionary and the
 		model, and to start it as a user service: "sweet-server"
 		in docs/ADVANCED.md of Sweet IME (in Japanese).  In short,
-		with the system dictionary built in data/system.dict: >sh
-
+		with the system dictionary built in data/system.dict:
+>sh
 	cargo build --release --locked -p sweet-server
 	./target/release/sweet-server data/system.dict
 <
 
-For example, the dictionary file first, then the server, then Google: >go
-
+For example, the dictionary file first, then the server, then Google:
+>go
 	Dictionaries: []engine.Dictionary{
 		engine.NewJisyo("/usr/share/skk/SKK-JISYO.L", ""),
 		skkserv.New(skkserv.Params{Addr: "localhost:1178"}),
@@ -744,7 +745,7 @@ For example, the dictionary file first, then the server, then Google: >go
 	},
 <
 
-engine.NoLearn({dictionary})                            *goda-skk-nolearn*
+engine.NoLearn({dictionary})                                *goda-skk-nolearn*
 		{dictionary} whose candidates are not learned in the user
 		dictionary when they are confirmed, unless a dictionary
 		that is not NoLearn gives them too; a word registered is
@@ -752,7 +753,7 @@ engine.NoLearn({dictionary})                            *goda-skk-nolearn*
 		|goda-skk-google| with it: the phrases they convert would
 		fill the user dictionary with entries used once.
 
-engine.Fallback({dictionary})                          *goda-skk-fallback*
+engine.Fallback({dictionary})                              *goda-skk-fallback*
 		{dictionary} looked up only when the dictionaries before
 		it, the user dictionary included, give no candidates, and
 		asked for completions only when they complete nothing.
@@ -761,7 +762,7 @@ engine.Fallback({dictionary})                          *goda-skk-fallback*
 		not have: a conversion of a reading they have does not
 		wait for the response of karukan or Google.
 
-engine.Prefer({dictionary})                              *goda-skk-prefer*
+engine.Prefer({dictionary})                                  *goda-skk-prefer*
 		{dictionary} whose first candidate comes first, before
 		those of the dictionaries before it, when the text before
 		the reading is known (|goda-skk-context|).
@@ -776,7 +777,7 @@ engine.Prefer({dictionary})                              *goda-skk-prefer*
 		of |goda-skk-karukan|).  Not with Fallback: it is looked
 		up only when they give no candidates.
 
-engine.NoWait({dictionary})                              *goda-skk-nowait*
+engine.NoWait({dictionary})                                  *goda-skk-nowait*
 		{dictionary} skipped while it is still being read, rather
 		than waited for.  The dictionary files are read in the
 		background when the plugin starts, and a conversion or a
@@ -786,8 +787,8 @@ engine.NoWait({dictionary})                              *goda-skk-nowait*
 		that is not read first (karukan, Google, skkserv) is
 		always looked up.
 
-They wrap any dictionary, in any order: >go
-
+They wrap any dictionary, in any order:
+>go
 	Dictionaries: []engine.Dictionary{
 		engine.NewJisyo("~/.skk/SKK-JISYO.L", ""),
 		engine.Fallback(engine.NoLearn(
@@ -795,8 +796,8 @@ They wrap any dictionary, in any order: >go
 	},
 <
 Or, with no conversion engine, a large dictionary file for the readings the
-others do not have, not waited for: >go
-
+others do not have, not waited for:
+>go
 	Dictionaries: []engine.Dictionary{
 		engine.NewJisyo("~/.skk/SKK-JISYO.L", ""),
 		engine.Fallback(engine.NoWait(
@@ -804,8 +805,8 @@ others do not have, not waited for: >go
 	},
 <
 Or, karukan asked at each conversion, with or without okurigana, and its
-choice by the text before first: >go
-
+choice by the text before first:
+>go
 	Dictionaries: []engine.Dictionary{
 		engine.NewJisyo("~/.skk/SKK-JISYO.L", ""),
 		engine.Prefer(engine.NoLearn(
@@ -843,7 +844,8 @@ ContextDictionary that sends it out of the machine only knowing that.
 A ContextDictionary that also has this method is an engine.OkuriDictionary:
 it is called instead of LookupContext for a reading with okurigana
 ("おおi"), with the okurigana typed ("い"; "た" of "ItTa", whose reading is
-"いっt"). >go
+"いっt").
+>go
 	LookupOkuri(ctx context.Context, word, okuri, before string)
 	([]string, error)
 <
@@ -863,7 +865,8 @@ it changed.  "X" on a candidate removes it from the user dictionary (after
 asking).
 
 A reading with okurigana also learns the candidate for its okurigana, in an
-okuri block as other SKK implementations write it: >
+okuri block as other SKK implementations write it:
+>
 	いk /行/生/[く/行/]/[き/生/]/
 <
 "IKu" converts to "行く" and "IKi" to "生き", whichever was confirmed last.
@@ -967,7 +970,8 @@ showReading	Put the reading of each candidate in the menu of its item,
 		当たり前, and for a candidate with okurigana, the reading
 		split as SKK writes it, "おく*り" for 贈り.  It tells which
 		candidates have okurigana, where the reading was split, and
-		how far a reading goes on after what is typed. >vim
+		how far a reading goes on after what is typed.
+>vim
 	call goda_cmp#patch_global(#{sourceParams: #{
 	      \   skk: #{showReading: v:true},
 	      \   skkokuri: #{showReading: v:true},
@@ -985,7 +989,8 @@ okuri		Of "skk": put the candidates with okurigana too, those of
 		3. Those with okurigana of the longest stem (あた*り: 中り).
 		4. The others without okurigana (あたりまえ: 当たり前).
 		5. The others with okurigana (あ*たり: 会たり).
-		Use "skk" without "skkokuri" then. >vim
+		Use "skk" without "skkokuri" then.
+>vim
 	call goda_cmp#patch_global(#{sourceParams: #{
 	      \   skk: #{okuri: v:true},
 	      \ }})
