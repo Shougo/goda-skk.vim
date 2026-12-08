@@ -166,6 +166,8 @@ type library struct {
 	conversions []*kakuteiRecord
 	// order: the candidates pinned and demoted (Config.OrderFile).
 	order *candidateOrder
+	// study: the candidates learned with the words before (Config.StudyFile).
+	study *candidateStudy
 	// tracing: lookupOkuri keeps trace, what it found (Config.ConvertLog).
 	tracing bool
 	trace   *lookupTrace
@@ -289,8 +291,12 @@ func (l *library) lookupWith(ctx context.Context, typ HenkanType, word, okuri st
 	}
 	q.lookupInflected(ctx, &f, &x)
 	q.putPreferredFirst(&f, &x)
-	// Pinned and demoted, whatever the dictionaries, the order learned and
-	// Prefer say.
+	// Learned after the words before, whatever the dictionaries, the order
+	// learned and Prefer say: but not the completions.
+	if !blocksOnly {
+		f.out = l.study.apply(x.beforeText, typ, word, f.out)
+	}
+	// Pinned and demoted, whatever all those say.
 	f.out = l.order.apply(typ, word, f.out)
 	l.remember(typ, word, x.unlearned(f.out), true)
 	q.finishTrace(&f, &x)
@@ -600,6 +606,20 @@ func (l *library) learn(typ HenkanType, word, okuri, candidate string) {
 		return
 	}
 	l.register(typ, word, okuri, candidate)
+}
+
+// learnStudy learns candidate confirmed for word after the text before with
+// the words confirmed before it (Config.StudyFile), unless learn does not
+// learn it. The text is asked for only then.
+func (l *library) learnStudy(before func() string, typ HenkanType, word, candidate string) {
+	if l.study == nil || (l.maxLearn > 0 && utf8.RuneCountInString(word) > l.maxLearn) {
+		return
+	}
+	w := candidateWord(normalizeCandidate(candidate))
+	if l.isUnlearned(typ, word, w) {
+		return
+	}
+	l.study.record(before(), typ, word, w)
 }
 
 // register puts candidate first for word in the user dictionary, whatever

@@ -436,6 +436,7 @@ func kakutei(c *Context) {
 		if cand != "" {
 			c.logConversion("confirm", s)
 			c.lib.learn(s.mode.henkanType(), s.word, s.okuri(), cand)
+			c.lib.learnStudy(c.before, s.mode.henkanType(), s.word, cand)
 			c.lastCandidate = candidateRef{s.mode.henkanType(), s.word, cand}
 		}
 		ret := candidateText(cand, s.affix) + s.converter.apply(s.okuriFeed)

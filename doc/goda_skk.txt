@@ -437,6 +437,18 @@ OrderFile		The candidates pinned and demoted (the key functions
 			apart from the user dictionary, which other SKK
 			implementations read too.
 
+StudyFile		Learn which candidate is confirmed after which
+			text, and order the candidates by it: a naive Bayes
+			of the 2 characters before the reading, with the
+			order learned (the latest confirmed first).  The
+			order learned alone puts first the candidate
+			confirmed last, whatever the text: 治める after 国
+			undoes 納める after 税; with it, 税を おさめる
+			converts to 納める again.  In JSON Lines, a line
+			appended for each candidate confirmed ("" or "-"
+			for none, the default).  The candidates pinned
+			still come first.
+
 Keymaps			Key functions by state: {"input": {"<c-l>":
 			"zenkaku"}, "henkan": {...}}; "" removes a key.
 

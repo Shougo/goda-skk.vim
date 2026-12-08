@@ -26,6 +26,11 @@ type Config struct {
 	// pin and demote), in JSON Lines (default: UserDictionary with
 	// ".order"; "-" for none).
 	OrderFile string
+	// StudyFile learns which candidate is confirmed after which text (the
+	// characters before the reading), and orders the candidates by it with
+	// the order learned (税を納める, 国を治める), in JSON Lines (default:
+	// none).
+	StudyFile string
 
 	// Keymaps change what keys do: by state ("input" while typing,
 	// "henkan" while choosing a candidate), the key in lower-case

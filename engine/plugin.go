@@ -70,6 +70,10 @@ func New(cfg Config) (*Plugin, error) {
 		lib.order = newCandidateOrder(cfg.OrderFile)
 		lib.order.logf = log.Printf
 	}
+	if cfg.StudyFile != "" && cfg.StudyFile != "-" {
+		lib.study = newCandidateStudy(cfg.StudyFile)
+		lib.study.logf = log.Printf
+	}
 	for _, d := range cfg.Dictionaries {
 		d, _ := unwrap(d)
 		if in, ok := d.(Initializer); ok {
