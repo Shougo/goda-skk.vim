@@ -124,7 +124,8 @@ nothing being converted in it:
 			back to kana
 	<Tab>		complete the conjugation (|goda-skk-conjugation|)
 <Esc> cancels all and leaves insert mode, also with something being
-converted in it; "l" confirms what is converted in the word first.  A
+converted in it: the reading is confirmed as it is, not the candidate shown
+before the registration; "l" confirms what is converted in the word first.  A
 <Space> before anything is typed in the word, that of the conversion typed
 once more than its candidates, is not typed.
 What is typed in it otherwise, by a completion or a paste, is part of the

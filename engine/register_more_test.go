@@ -86,6 +86,24 @@ func TestRegisterLeave(t *testing.T) {
 	}
 }
 
+// Leaving a registration after the candidates of a conversion confirms its
+// reading, not the candidate shown before the registration.
+func TestRegisterLeaveAfterCandidates(t *testing.T) {
+	dict := memDict{nasi: map[string][]string{"かんじ": {"漢字", "感じ"}}}
+	for _, tc := range []struct{ name, keys string }{
+		{"nothing typed", "Kanji   <esc>"},
+		{"a reading typed", "Kanji   Kan<esc>"},
+		{"nested", "Kanji   Mikan <esc>"},
+	} {
+		s := newSim(t, Config{Dictionaries: []Dictionary{dict}})
+		s.inline = true
+		s.typ(tc.keys)
+		if s.p.c.registering() || s.line != "かんじ" {
+			t.Errorf("%s: %q, registering %v", tc.name, s.line, s.p.c.registering())
+		}
+	}
+}
+
 func TestRegisterEnableKey(t *testing.T) {
 	// <Plug>(goda-skk-enable) with nothing typed in it confirms the word,
 	// as <C-j> does: not a fresh start, which left the pre-edit as text.

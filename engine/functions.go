@@ -675,9 +675,17 @@ func disableFunc(c *Context, _ string) {
 func escape(c *Context, key string) {
 	// Leaving a registration: the conversions are as they were before it,
 	// what is typed in it given up, and what leaving does is done to the
-	// outermost.
-	for c.registering() {
-		registerDone(c, "")
+	// outermost. Its conversion had no candidate wanted (the registration
+	// came after the last): it is cancelled, as <C-g> does, and its reading
+	// confirmed, not the candidate shown.
+	if c.registering() {
+		for c.registering() {
+			registerDone(c, "")
+		}
+		if c.state.kind == stateHenkan {
+			c.logConversion("cancel", &c.state)
+			c.state.kind = stateInput
+		}
 	}
 	disableFunc(c, key)
 	c.state.kind = stateEscape
