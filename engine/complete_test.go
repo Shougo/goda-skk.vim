@@ -292,6 +292,49 @@ func TestCompleteMixed(t *testing.T) {
 	}
 }
 
+// Of those learned, those with more than one kana of okurigana come after
+// the others, whichever was learned last.
+func TestCompleteMixedLearnedLongOkuri(t *testing.T) {
+	s := newSim(t, Config{Dictionaries: []Dictionary{memDict{
+		ari: map[string][]string{
+			"きk":  {"聞"},
+			"きくs": {"掬"},
+		},
+		nasi: map[string][]string{
+			"きくすいどう":  {"菊水堂"},
+			"きくすいどおり": {"菊水通"},
+		},
+	}}})
+	ctx := context.Background()
+	mixed := func() []string {
+		t.Helper()
+		r, ok := s.p.Reading()
+		if !ok {
+			t.Fatal("no reading")
+		}
+		var out []string
+		for _, c := range s.p.CompleteMixed(ctx, r) {
+			out = append(out, c.Candidate+c.Okuri)
+		}
+		return out
+	}
+	s.typ("Kikusuidou")
+	s.line = "菊水堂"
+	s.p.CompleteDone(ctx, s, OkuriNasi, "きくすいどう", "菊水堂", "菊水堂")
+	s.typ("Kiku")
+	s.line = "聞く"
+	s.p.CompleteDone(ctx, s, OkuriAri, "きk", "聞", "聞く")
+	s.typ("Kikusuido")
+	if got, want := mixed(), []string{"菊水堂", "聞くすいど", "菊水通", "掬すいど"}; !slices.Equal(got, want) {
+		t.Errorf("mixed: %v, want %v", got, want)
+	}
+	// With one kana of okurigana, the latest first as before.
+	s.typ("<c-g>Kiku")
+	if got := mixed(); len(got) == 0 || got[0] != "聞く" {
+		t.Errorf("mixed of きく: %v, want 聞く first", got)
+	}
+}
+
 func TestSplitReading(t *testing.T) {
 	for _, tc := range []struct {
 		oc   OkuriCompletion
