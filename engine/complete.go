@@ -184,6 +184,10 @@ func (p *Plugin) CompleteOkuri(ctx context.Context, r Reading) []OkuriCompletion
 //
 //  1. Those learned (see Complete), the latest first, whatever they are:
 //     of each reading learned, its first candidate (the one pinned if any).
+//     Those with more than one kana of okurigana come after the others
+//     (き*くすいど: 聞くすいど, of きk learned, after きくすいどう: 菊水堂):
+//     the reading typed may go on after the okurigana, or not (つか*って:
+//     使って), which the dictionaries do not tell.
 //  2. Those of the reading typed (あたり: 当たり).
 //  3. Those with okurigana of the longest stem (あた*り: 中り).
 //  4. The others without okurigana, of longer readings (あたりまえ: 当たり前).
@@ -197,6 +201,8 @@ func (p *Plugin) CompleteMixed(ctx context.Context, r Reading) []OkuriCompletion
 		OkuriCompletion
 		group int
 		at    int64
+		// long: of group 1, with more than one kana of okurigana.
+		long bool
 	}
 	typed := []string{r.Kana}
 	if r.Feed != "" {
@@ -239,6 +245,7 @@ func (p *Plugin) CompleteMixed(ctx context.Context, r Reading) []OkuriCompletion
 			if u != nil && !seen[k] {
 				if at, ok := u.recencyOkuri(oc.Reading, oc.Okuri); ok {
 					it.group, it.at = 1, at
+					it.long = utf8.RuneCountInString(oc.Okuri) > 1
 				}
 			}
 			seen[k] = true
@@ -250,6 +257,12 @@ func (p *Plugin) CompleteMixed(ctx context.Context, r Reading) []OkuriCompletion
 			return cmp.Compare(a.group, b.group)
 		}
 		if a.group == 1 {
+			if a.long != b.long {
+				if a.long {
+					return 1
+				}
+				return -1
+			}
 			return cmp.Compare(b.at, a.at)
 		}
 		return 0
