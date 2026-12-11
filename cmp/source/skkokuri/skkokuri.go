@@ -98,9 +98,20 @@ func (s source) OnCompleteDone(ctx context.Context, h sdk.Host, a cmp.DoneArgs) 
 	return nil
 }
 
+// Resolve is told the item the user moved to: the key functions pin,
+// demote and purgeCandidate act on its candidate (see
+// engine.Plugin.SelectCompletion).
+func (s source) Resolve(ctx context.Context, _ sdk.Host, a cmp.DoneArgs) (cmp.Item, error) {
+	if d, ok := a.Item.UserData.(data); ok {
+		s.p.SelectCompletion(ctx, engine.OkuriAri, d.reading, d.candidate)
+	}
+	return a.Item, nil
+}
+
 var (
 	_ cmp.Source             = source{}
 	_ cmp.CompleteDoner      = source{}
+	_ cmp.Resolver           = source{}
 	_ cmp.CompletePositioner = source{}
 	_ cmp.Configurable       = source{}
 )

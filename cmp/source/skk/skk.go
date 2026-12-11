@@ -54,7 +54,8 @@ type Params struct {
 	// Okuri puts the candidates with okurigana too, those of the source
 	// skkokuri (use it without that source), mixed with the others so
 	// that the long readings do not push them down; and those learned
-	// first, whatever they are (see engine.Plugin.CompleteMixed). With
+	// first, but those with more than one kana of okurigana after the
+	// reading typed (see engine.Plugin.CompleteMixed). With
 	// ShowReading, the reading of those is split as SKK writes it
 	// ("おく*り" for 送り).
 	Okuri bool `json:"okuri"`
@@ -153,9 +154,20 @@ func (s source) OnCompleteDone(ctx context.Context, h sdk.Host, a cmp.DoneArgs) 
 	return nil
 }
 
+// Resolve is told the item the user moved to: the key functions pin,
+// demote and purgeCandidate act on its candidate (see
+// engine.Plugin.SelectCompletion).
+func (s source) Resolve(ctx context.Context, _ sdk.Host, a cmp.DoneArgs) (cmp.Item, error) {
+	if d, ok := a.Item.UserData.(data); ok {
+		s.p.SelectCompletion(ctx, d.typ, d.reading, d.candidate)
+	}
+	return a.Item, nil
+}
+
 var (
 	_ cmp.Source             = source{}
 	_ cmp.CompleteDoner      = source{}
+	_ cmp.Resolver           = source{}
 	_ cmp.CompletePositioner = source{}
 	_ cmp.Configurable       = source{}
 )

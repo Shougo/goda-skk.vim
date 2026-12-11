@@ -905,7 +905,14 @@ being typed (▽):
 A completion accepted is learned, and kakuteiUndo takes it back.  The
 candidates pinned and demoted (|goda-skk-key-functions| pin and demote) are
 marked "★" and "↓" before their words in the menu, as in the list of
-candidates; the words inserted have no marks.  The sources say where the
+candidates; the words inserted have no marks.  The key functions pin,
+demote and purgeCandidate act on the item selected, mapped while typing (the
+popup menu and the reading stay): >go
+	Keymaps: map[string]map[string]string{
+		"input": {"<c-s>": "pin", "<c-b>": "demote", "<c-x>": "purgeCandidate"},
+	},
+<
+The sources say where the
 reading starts (goda-cmp.vim's CompletePositioner), so the keywordPattern
 does not matter to them.  The completed word is the pre-edit, "▽"
 included: with MaxAutoCompleteLength, a long reading, which is converted as a
@@ -997,11 +1004,15 @@ okuri		Of "skk": put the candidates with okurigana too, those of
 		With it, the candidates are in this order:
 		1. Those learned (the first candidate of each reading of
 		   the user dictionary), the latest first, with okurigana
-		   or not.
+		   of one kana or not.
 		2. Those of the reading typed (あたり: 当たり).
-		3. Those with okurigana of the longest stem (あた*り: 中り).
-		4. The others without okurigana (あたりまえ: 当たり前).
-		5. The others with okurigana (あ*たり: 会たり).
+		3. Those learned with more than one kana of okurigana,
+		   the latest first (つか*って: 使って): only the first
+		   kana of the okurigana was learned, so the rest may be
+		   no word (か*いとう: 書いとう, after かいとう: 回答).
+		4. Those with okurigana of the longest stem (あた*り: 中り).
+		5. The others without okurigana (あたりまえ: 当たり前).
+		6. The others with okurigana (あ*たり: 会たり).
 		Use "skk" without "skkokuri" then.
 >vim
 	call goda_cmp#patch_global(#{sourceParams: #{
@@ -1033,10 +1044,12 @@ newline		Confirm and type a new line (<CR>).
 
 cancel		Cancel the conversion (<C-g>).
 
-purgeCandidate	Remove the candidate from the user dictionary ("X").
+purgeCandidate	Remove the candidate from the user dictionary ("X"); while
+		typing, that of the item of the completion selected
+		(|goda-skk-completion|), or the one confirmed last.
 
-pin		Put the candidate chosen (or the one confirmed last)
-		first for its reading from now on, whatever is learned
+pin		Put the candidate chosen (the item of the completion
+		selected, or the one confirmed last) first for its reading from now on, whatever is learned
 		after; again, take that back.  For a word chosen most of
 		the time, another one some time (見た, 観た): learning would
 		put the other one first after it.  In OrderFile.  The list
@@ -1047,7 +1060,8 @@ pin		Put the candidate chosen (or the one confirmed last)
 				"henkan": {"p": "pin", "P": "demote"},
 			},
 <
-demote		Put the candidate chosen (or the one confirmed last) last
+demote		Put the candidate chosen (the item of the completion
+		selected, or the one confirmed last) last
 		for its reading from now on; again, take that back.  For a
 		word that is not to come before the others, which purging
 		would take away.

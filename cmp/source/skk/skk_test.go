@@ -130,3 +130,41 @@ func TestOrderMark(t *testing.T) {
 		t.Errorf("items with okurigana: %q, want %q", got, want)
 	}
 }
+
+// The key functions pin and demote act on the item selected, of a reading
+// with okurigana or not; not on one selected for another reading.
+func TestSelect(t *testing.T) {
+	e := sourcetest.NewWithKeymaps(t, map[string]map[string]string{
+		"input": {"<c-p>": "pin", "<c-d>": "demote"},
+	})
+	s := e.WithParams(New(e.P), cmp.Params{"okuri": true})
+	e.Type("Kan")
+	g := e.Gather(s)
+	e.Select(s, g, slices.Index(sourcetest.Words(g), "感じ"))
+	e.Key("handleKey", "<c-p>")
+	e.Selected = -1
+	e.Key("cancel")
+	e.Type("Okuri")
+	g = e.Gather(s)
+	e.Select(s, g, slices.Index(sourcetest.Words(g), "送り"))
+	e.Key("handleKey", "<c-d>")
+	g = e.Gather(s)
+	// Another reading: 送り is not selected.
+	e.Selected = -1
+	e.Key("cancel")
+	e.Type("Kan")
+	e.Selected = 0
+	e.Key("handleKey", "<c-p>")
+	b, err := os.ReadFile(filepath.Join(e.Dir, "user.order"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"type":"okuriari","reading":"おくr","word":"送","order":"demote"}` + "\n" +
+		`{"type":"okurinasi","reading":"かんじ","word":"感じ","order":"pin"}` + "\n"
+	if string(b) != want {
+		t.Errorf("order file:\n%s\nwant\n%s", b, want)
+	}
+	if got := sourcetest.Words(g); len(got) == 0 || got[len(got)-1] != "送り" {
+		t.Errorf("items after demote: %q", got)
+	}
+}

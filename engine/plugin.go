@@ -292,6 +292,13 @@ func (p *Plugin) run(ctx context.Context, h sdk.Host, fn string, keys []string, 
 		res.CompletionCancel = true
 		return res, nil
 	}
+	if f, ok := p.onSelectedCompletion(fn, keys, st); ok {
+		// pin, demote or purgeCandidate on the item of the completion
+		// selected: the reading and the item stay as they are. Before the
+		// check below: the item is not the pre-edit.
+		f(c, c.selectedCompletion)
+		return p.result(""), nil
+	}
 	p.startOverIfChanged(st, resolved)
 	fn, res, done := p.switchEnabled(ctx, h, fn, keys, st, enabled)
 	if done {
@@ -337,6 +344,20 @@ func (p *Plugin) run(ctx context.Context, h sdk.Host, fn string, keys []string, 
 func (p *Plugin) cancelsCompletion(fn string, keys []string, st Status) bool {
 	return st.PumVisible && fn == "handleKey" && len(keys) == 1 && st.Selected >= 0 && st.CanCancel &&
 		p.c.pre.current != "" && keyFunction(p.c, keys[0]) == "cancel"
+}
+
+// onSelectedCompletion returns what the keys do to the item of the
+// completion selected (Plugin.SelectCompletion), if they are mapped to
+// pin, demote or purgeCandidate.
+func (p *Plugin) onSelectedCompletion(fn string, keys []string, st Status) (func(*Context, candidateRef), bool) {
+	c := p.c
+	if !st.PumVisible || fn != "handleKey" || len(keys) != 1 || st.Selected < 0 ||
+		c.selectedCompletion.word == "" || c.state.kind != stateInput || c.pre.current == "" ||
+		c.pre.current != c.selectedPreEdit {
+		return nil, false
+	}
+	f, ok := candidateFunctions[keyFunction(c, keys[0])]
+	return f, ok
 }
 
 // confirmsCompletion is whether the keys (<CR>) accept the item of the

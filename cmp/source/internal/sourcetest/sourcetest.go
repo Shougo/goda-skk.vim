@@ -25,7 +25,10 @@ type Editor struct {
 	Dir   string
 	Line  string
 	Calls []string
-	on    bool
+	// Selected is the item of the completion selected (-1: none, or no
+	// completion shown).
+	Selected int
+	on       bool
 }
 
 func (e *Editor) Meta() sdk.Meta { return sdk.Meta{} }
@@ -40,7 +43,8 @@ func (e *Editor) Cmd(context.Context, string) error            { return nil }
 // Key runs fn of the plugin for keys and types its answer.
 func (e *Editor) Key(fn string, keys ...string) {
 	e.t.Helper()
-	status := map[string]any{"mode": "i", "prevInput": e.Line, "bufnr": 1, "lnum": 1, "selected": -1}
+	status := map[string]any{"mode": "i", "prevInput": e.Line, "bufnr": 1, "lnum": 1,
+		"pumVisible": e.Selected >= 0, "selected": e.Selected}
 	v, err := e.P.Handlers()["handle"](context.Background(), e, []any{fn, keys, status, e.on})
 	if err != nil {
 		e.t.Fatal(err)
@@ -73,6 +77,12 @@ func (e *Editor) Type(s string) {
 // of a few words.
 func New(t *testing.T) *Editor {
 	t.Helper()
+	return NewWithKeymaps(t, nil)
+}
+
+// NewWithKeymaps is New with the keymaps (engine.Config.Keymaps).
+func NewWithKeymaps(t *testing.T, keymaps map[string]map[string]string) *Editor {
+	t.Helper()
 	dir := t.TempDir()
 	jisyo := filepath.Join(dir, "SKK-JISYO")
 	if err := os.WriteFile(jisyo, []byte(";; okuri-ari entries.\nおくr /送/贈/\n;; okuri-nasi entries.\nかんじ /漢字/感じ;feeling/\nかんがえ /考え/\n"), 0o600); err != nil {
@@ -82,11 +92,11 @@ func New(t *testing.T) *Editor {
 	if err := d.Init(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	p, err := engine.New(engine.Config{Dictionaries: []engine.Dictionary{d}, UserDictionary: filepath.Join(dir, "user")})
+	p, err := engine.New(engine.Config{Dictionaries: []engine.Dictionary{d}, UserDictionary: filepath.Join(dir, "user"), Keymaps: keymaps})
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &Editor{t: t, P: p, Dir: dir}
+	e := &Editor{t: t, P: p, Dir: dir, Selected: -1}
 	e.Key("enable")
 	return e
 }
@@ -127,6 +137,15 @@ func (e *Editor) WithParams(s cmp.Source, p cmp.Params) cmp.Source {
 		e.t.Fatal(err)
 	}
 	return v.(cmp.Source)
+}
+
+// Select tells s that the user moved to the item i of g (cmp.Resolver).
+func (e *Editor) Select(s cmp.Source, g cmp.Gathered, i int) {
+	e.t.Helper()
+	if _, err := s.(cmp.Resolver).Resolve(context.Background(), e, cmp.DoneArgs{Item: g.Items[i]}); err != nil {
+		e.t.Fatal(err)
+	}
+	e.Selected = i
 }
 
 // Accept tells s that the item was accepted, with the line it gave.

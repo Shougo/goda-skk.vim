@@ -128,3 +128,49 @@ func TestCompletion(t *testing.T) {
 		})
 	}
 }
+
+// pin on the item of the completion selected: the item and the reading
+// stay, and the item comes first after.
+func TestCompletionPin(t *testing.T) {
+	for _, ed := range []struct{ env, name string }{{"GODA_VIM", "vim"}, {"GODA_NVIM", "nvim"}} {
+		t.Run(ed.name, func(t *testing.T) {
+			steps := [][]any{
+				{"i\n", 1.0}, // <C-j>
+				{"Ni", 1.0},  // ▽に: 日本 二本
+				{"\x0e\x0e", 0.5},
+				{"\x02", 0.5}, // <C-b>: pin 二本
+				{dump, 0.2},
+				{"\x07\x07", 0.5}, // <C-g> <C-g>
+				{"Ni", 1.0},
+				{dump, 0.2},
+			}
+			raw := drivePty(t, ed.env, ed.name, steps)
+			type rec struct {
+				Line  string   `json:"line"`
+				Words []string `json:"words"`
+				Phase string   `json:"phase"`
+			}
+			var recs []rec
+			for l := range strings.SplitSeq(strings.TrimSpace(string(raw)), "\n") {
+				var r rec
+				if err := json.Unmarshal([]byte(l), &r); err != nil {
+					t.Fatalf("bad record %q: %v", l, err)
+				}
+				recs = append(recs, r)
+			}
+			want := []rec{
+				{"二本", []string{"日本", "二本"}, "input:okurinasi"},
+				// Pinned: first, though 日本 is before it in the dictionary.
+				{"▽に", []string{"二本", "日本"}, "input:okurinasi"},
+			}
+			if len(recs) != len(want) {
+				t.Fatalf("records: %+v", recs)
+			}
+			for i, r := range recs {
+				if w := want[i]; r.Line != w.Line || !slices.Equal(r.Words, w.Words) || r.Phase != w.Phase {
+					t.Errorf("record %d: %+v, want %+v", i, r, w)
+				}
+			}
+		})
+	}
+}

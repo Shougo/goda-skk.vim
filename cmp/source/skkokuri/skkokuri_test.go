@@ -69,3 +69,20 @@ func TestOrderMark(t *testing.T) {
 		t.Errorf("items: %q, want %q", got, want)
 	}
 }
+
+// The key function pin acts on the item selected.
+func TestSelect(t *testing.T) {
+	e := sourcetest.NewWithKeymaps(t, map[string]map[string]string{"input": {"<c-p>": "pin"}})
+	s := New(e.P)
+	e.Type("Okuri")
+	g := e.Gather(s)
+	e.Select(s, g, slices.Index(sourcetest.Words(g), "贈り"))
+	e.Key("handleKey", "<c-p>")
+	b, err := os.ReadFile(filepath.Join(e.Dir, "user.order"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"type":"okuriari","reading":"おくr","word":"贈","order":"pin"}` + "\n"; string(b) != want {
+		t.Errorf("order file: %s, want %s", b, want)
+	}
+}

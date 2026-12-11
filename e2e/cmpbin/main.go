@@ -19,7 +19,7 @@ func main() {
 		Dictionaries:   []engine.Dictionary{engine.NewJisyo(os.Getenv("GODA_SKK_JISYO"), "utf-8")},
 		UserDictionary: os.Getenv("GODA_SKK_USER_JISYO"),
 		Keymaps: map[string]map[string]string{
-			"input": {"<C-z>": "kakuteiUndo"},
+			"input": {"<C-z>": "kakuteiUndo", "<C-b>": "pin"},
 		},
 	})
 	if err != nil {

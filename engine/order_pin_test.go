@@ -165,3 +165,63 @@ func TestCompleteMixedPinned(t *testing.T) {
 		t.Errorf("complete mixed: %q, want %q", got, want)
 	}
 }
+
+// Pin, demote and purgeCandidate act on the item of the completion
+// selected, inserted over the reading or not; the reading stays.
+func TestCandidateFunctionsOnCompletion(t *testing.T) {
+	dict := memDict{
+		ari:  map[string][]string{"かi": {"書", "買"}},
+		nasi: map[string][]string{"かいとう": {"回答", "解答"}},
+	}
+	keymaps := map[string]map[string]string{
+		"input": {"<c-p>": "pin", "<c-d>": "demote", "<c-x>": "purgeCandidate"},
+	}
+	s := newSim(t, Config{Dictionaries: []Dictionary{dict}, Keymaps: keymaps})
+	ctx := context.Background()
+	s.typ("Kaitou")
+	// 解答 selected, inserted over the reading.
+	s.p.SelectCompletion(ctx, OkuriNasi, "かいとう", "解答")
+	s.uninserted, s.line = s.line, "解答"
+	s.pum, s.selected = true, 1
+	s.typ("<c-p>")
+	if !slices.Equal(s.res.Popup, []string{"pin: 解答"}) || s.res.Keys != "" || s.line != "解答" {
+		t.Errorf("pin: %q %q %q", s.res.Popup, s.res.Keys, s.line)
+	}
+	if got := s.p.lib.lookup(ctx, OkuriNasi, "かいとう", nil); got[0] != "解答" {
+		t.Errorf("pinned: %q", got)
+	}
+	// Not inserted: 書いとう selected.
+	s.line = s.uninserted
+	s.p.SelectCompletion(ctx, OkuriAri, "かi", "書")
+	s.typ("<c-d>")
+	if !slices.Equal(s.res.Popup, []string{"demote: 書"}) || s.preedit() != "▽かいとう" {
+		t.Errorf("demote: %q %q", s.res.Popup, s.preedit())
+	}
+	if got := s.p.lib.lookup(ctx, OkuriAri, "かi", nil); !slices.Equal(got, []string{"買", "書"}) {
+		t.Errorf("demoted: %q", got)
+	}
+	// Purged after asking; the reading stays.
+	s.line = "回答"
+	s.p.lib.learn(OkuriNasi, "かいとう", "", "回答")
+	s.p.SelectCompletion(ctx, OkuriNasi, "かいとう", "回答")
+	s.confirm = 1
+	s.typ("<c-x>")
+	s.line = s.uninserted
+	if got, _ := s.p.lib.user.Lookup(ctx, OkuriNasi, "かいとう"); len(got) != 0 || s.preedit() != "▽かいとう" {
+		t.Errorf("purged: %q %q", got, s.preedit())
+	}
+	// Nothing selected: the candidate confirmed last, none after purging.
+	s.p.SelectCompletion(ctx, OkuriNasi, "", "")
+	s.typ("<c-p>")
+	if s.res.Popup != nil || s.preedit() != "▽かいとう" {
+		t.Errorf("pin without an item: %q %q", s.res.Popup, s.preedit())
+	}
+	// Resolved after the user moved to another item: not selected.
+	cctx, cancel := context.WithCancel(ctx)
+	cancel()
+	s.p.SelectCompletion(cctx, OkuriNasi, "かいとう", "解答")
+	s.typ("<c-p>")
+	if s.res.Popup != nil {
+		t.Errorf("pin of an item moved from: %q", s.res.Popup)
+	}
+}

@@ -504,16 +504,30 @@ func cancel(c *Context, _ string) {
 // pin puts the candidate chosen (or the one confirmed last) first for its
 // reading from now on, whatever is learned; again, it takes that back.
 func pin(c *Context, _ string) {
-	setOrder(c, orderPin)
+	if ref, ok := chosenCandidate(c); ok {
+		setOrder(c, ref, orderPin)
+	}
 }
 
 // demote puts the candidate chosen (or the one confirmed last) last for its
 // reading from now on; again, it takes that back.
 func demote(c *Context, _ string) {
-	setOrder(c, orderDemote)
+	if ref, ok := chosenCandidate(c); ok {
+		setOrder(c, ref, orderDemote)
+	}
 }
 
-func setOrder(c *Context, order string) {
+// candidateFunctions are the key functions on a candidate, which act on
+// the item of the completion selected too (Plugin.SelectCompletion).
+var candidateFunctions = map[string]func(*Context, candidateRef){
+	"pin":            func(c *Context, ref candidateRef) { setOrder(c, ref, orderPin) },
+	"demote":         func(c *Context, ref candidateRef) { setOrder(c, ref, orderDemote) },
+	"purgeCandidate": func(c *Context, ref candidateRef) { purge(c, ref) },
+}
+
+// chosenCandidate is the candidate chosen, or the one confirmed last
+// while typing.
+func chosenCandidate(c *Context) (candidateRef, bool) {
 	s := &c.state
 	var ref candidateRef
 	switch s.kind {
@@ -521,11 +535,15 @@ func setOrder(c *Context, order string) {
 		ref = c.lastCandidate
 	case stateHenkan:
 		if s.index < 0 || s.index >= len(s.candidates) {
-			return
+			return candidateRef{}, false
 		}
 		ref = candidateRef{s.mode.henkanType(), s.word, s.candidates[s.index]}
 	}
-	if ref.word == "" || c.lib.order == nil {
+	return ref, ref.word != ""
+}
+
+func setOrder(c *Context, ref candidateRef, order string) {
+	if c.lib.order == nil {
 		return
 	}
 	w := candidateWord(ref.candidate)
@@ -537,31 +555,28 @@ func setOrder(c *Context, order string) {
 }
 
 func purgeCandidate(c *Context, _ string) {
-	s := &c.state
-	var ref candidateRef
-	switch s.kind {
-	case stateInput:
-		ref = c.lastCandidate
-	case stateHenkan:
-		if s.index < 0 || s.index >= len(s.candidates) {
-			return
-		}
-		ref = candidateRef{s.mode.henkanType(), s.word, s.candidates[s.index]}
-	default:
-		return
+	if ref, ok := chosenCandidate(c); ok && purge(c, ref) {
+		c.state.reset(c.table, true, false)
 	}
-	if ref.word == "" || c.host == nil {
-		return
+}
+
+// purge removes ref from the user dictionary, after asking; it reports
+// whether it did. The reading typed stays: that of a completion is typed
+// on.
+func purge(c *Context, ref candidateRef) bool {
+	if c.host == nil {
+		return false
 	}
 	v, err := c.host.Call(c.ctx, "confirm", fmt.Sprintf("Really purge? %s /%s/", ref.word, ref.candidate), "&Yes\n&No\n", 2)
 	if err != nil || toInt(v) != 1 {
-		return
+		return false
 	}
 	c.lib.purge(ref.typ, ref.word, ref.candidate)
 	// Taking the kakutei back would choose the purged candidate again.
 	c.invalidateKakutei()
-	c.state.reset(c.table, true, false)
 	c.lastCandidate.word = ""
+	c.selectedCompletion.word = ""
+	return true
 }
 
 // ---------------------------------------------------------------------------

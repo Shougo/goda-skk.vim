@@ -184,14 +184,17 @@ func (p *Plugin) CompleteOkuri(ctx context.Context, r Reading) []OkuriCompletion
 //
 //  1. Those learned (see Complete), the latest first, whatever they are:
 //     of each reading learned, its first candidate (the one pinned if any).
-//     Those with more than one kana of okurigana come after the others
-//     (き*くすいど: 聞くすいど, of きk learned, after きくすいどう: 菊水堂):
-//     the reading typed may go on after the okurigana, or not (つか*って:
-//     使って), which the dictionaries do not tell.
 //  2. Those of the reading typed (あたり: 当たり).
-//  3. Those with okurigana of the longest stem (あた*り: 中り).
-//  4. The others without okurigana, of longer readings (あたりまえ: 当たり前).
-//  5. The others with okurigana (あ*たり: 会たり).
+//  3. Those learned with more than one kana of okurigana, the latest
+//     first (つか*って: 使って, of つかt learned). The reading typed may go
+//     on after the okurigana, or not (か*いとう: 書いとう, of かi learned
+//     with 書いた), which the dictionaries do not tell: only the first kana
+//     of the okurigana was learned. So they come after the reading typed
+//     (かいとう: 回答), and after those learned that are words
+//     (き*くすいど: 聞くすいど, after きくすいどう: 菊水堂).
+//  4. Those with okurigana of the longest stem (あた*り: 中り).
+//  5. The others without okurigana, of longer readings (あたりまえ: 当たり前).
+//  6. The others with okurigana (あ*たり: 会たり).
 //
 // The readings learned in the user dictionary file have no order between
 // those with okurigana and those without: of the same line, those
@@ -200,10 +203,17 @@ func (p *Plugin) CompleteMixed(ctx context.Context, r Reading) []OkuriCompletion
 	type item struct {
 		OkuriCompletion
 		group int
-		at    int64
-		// long: of group 1, with more than one kana of okurigana.
-		long bool
+		// at: when it was learned, for groups 1 and 3.
+		at int64
 	}
+	const (
+		groupLearned = iota + 1
+		groupTyped
+		groupLearnedLong
+		groupLongestStem
+		groupLonger
+		groupOkuri
+	)
 	typed := []string{r.Kana}
 	if r.Feed != "" {
 		typed = p.feedPrefixes(r)
@@ -214,17 +224,17 @@ func (p *Plugin) CompleteMixed(ctx context.Context, r Reading) []OkuriCompletion
 	// learned, once.
 	learned, head := map[string]bool{}, true
 	for _, c := range p.Complete(ctx, r) {
-		it := item{OkuriCompletion: OkuriCompletion{Reading: c.Reading, Candidate: c.Candidate, Order: c.Order}, group: 4}
+		it := item{OkuriCompletion: OkuriCompletion{Reading: c.Reading, Candidate: c.Candidate, Order: c.Order}, group: groupLonger}
 		if head && u != nil && !learned[c.Reading] {
 			if at, ok := u.recency(c.Reading); ok {
 				learned[c.Reading] = true
-				it.group, it.at = 1, at
+				it.group, it.at = groupLearned, at
 			}
 		}
-		if it.group != 1 {
+		if it.group != groupLearned {
 			head = false
 			if slices.Contains(typed, c.Reading) {
-				it.group = 2
+				it.group = groupTyped
 			}
 		}
 		items = append(items, it)
@@ -237,15 +247,18 @@ func (p *Plugin) CompleteMixed(ctx context.Context, r Reading) []OkuriCompletion
 		// orders them), else the last learned.
 		seen := map[[2]string]bool{}
 		for _, oc := range p.CompleteOkuri(ctx, r) {
-			it := item{OkuriCompletion: oc, group: 5}
-			if utf8.RuneCountInString(oc.Okuri) == 1 {
-				it.group = 3
+			long := utf8.RuneCountInString(oc.Okuri) > 1
+			it := item{OkuriCompletion: oc, group: groupOkuri}
+			if !long {
+				it.group = groupLongestStem
 			}
 			k := [2]string{oc.Reading, oc.Okuri}
 			if u != nil && !seen[k] {
 				if at, ok := u.recencyOkuri(oc.Reading, oc.Okuri); ok {
-					it.group, it.at = 1, at
-					it.long = utf8.RuneCountInString(oc.Okuri) > 1
+					it.group, it.at = groupLearned, at
+					if long {
+						it.group = groupLearnedLong
+					}
 				}
 			}
 			seen[k] = true
@@ -256,13 +269,7 @@ func (p *Plugin) CompleteMixed(ctx context.Context, r Reading) []OkuriCompletion
 		if a.group != b.group {
 			return cmp.Compare(a.group, b.group)
 		}
-		if a.group == 1 {
-			if a.long != b.long {
-				if a.long {
-					return 1
-				}
-				return -1
-			}
+		if a.group == groupLearned || a.group == groupLearnedLong {
 			return cmp.Compare(b.at, a.at)
 		}
 		return 0
@@ -272,6 +279,25 @@ func (p *Plugin) CompleteMixed(ctx context.Context, r Reading) []OkuriCompletion
 		out[i] = it.OkuriCompletion
 	}
 	return out
+}
+
+// SelectCompletion is told that the item of the completion selected is
+// candidate of word (the sources resolve the item the user moves to): while
+// an item is selected, of the same reading typed, the key functions pin,
+// demote and purgeCandidate act on it. Not forgotten when the items are
+// gathered again: the item inserted may gather them after it is resolved.
+//
+// Not when ctx is done: the user moved to another item since (goda-cmp.vim
+// cancels the resolving of the item before, which may come after that of
+// the next one). Checked under the lock, which the next one waits for.
+func (p *Plugin) SelectCompletion(ctx context.Context, typ HenkanType, word, candidate string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if ctx.Err() != nil {
+		return
+	}
+	p.c.selectedCompletion = candidateRef{typ, word, candidate}
+	p.c.selectedPreEdit = p.c.pre.current
 }
 
 // Lookup returns the candidates of word, from every dictionary.
@@ -291,6 +317,7 @@ func (p *Plugin) CompleteDone(ctx context.Context, h sdk.Host, typ HenkanType, w
 	p.lib.learn(typ, word, okuri, candidate)
 	p.mu.Lock()
 	c := p.c
+	c.selectedCompletion = candidateRef{}
 	c.lastCandidate = candidateRef{typ, word, candidate}
 	c.invalidateKakutei()
 	if c.state.kind == stateInput && inserted != "" &&

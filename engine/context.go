@@ -49,6 +49,11 @@ type Context struct {
 	bufnr, lnum int
 
 	lastCandidate candidateRef
+	// selectedCompletion is the candidate of the item of the completion
+	// selected (Plugin.SelectCompletion), "" word for none, of the reading
+	// selectedPreEdit.
+	selectedCompletion candidateRef
+	selectedPreEdit    string
 	// inHenkanFirst guards against a key mapped to henkanFirst alone (it
 	// would call itself).
 	inHenkanFirst bool

@@ -184,7 +184,10 @@ func (s *sim) call(fn string, keys ...string) Result {
 			s.line, s.after = prefix+text[:r.Col-1], text[r.Col-1:]
 		}
 	}
-	if !strings.HasSuffix(s.line, res.PreEdit) {
+	// An item of the completion selected, inserted over the pre-edit:
+	// the pre-edit is that before it.
+	inserted := s.pum && s.selected >= 0 && strings.HasSuffix(s.uninserted, res.PreEdit)
+	if !strings.HasSuffix(s.line, res.PreEdit) && !inserted {
 		s.t.Errorf("pre-edit %q is not before the cursor: %q", res.PreEdit, s.line)
 	}
 	if res.Enable {

@@ -275,14 +275,15 @@ func TestCompleteMixed(t *testing.T) {
 	if got, want := mixed(), []string{"辺り", "当たり", "中り", "当り", "当たり前", "会たり"}; !slices.Equal(got, want) {
 		t.Errorf("mixed: %v, want %v", got, want)
 	}
-	// Those learned first, the latest first, whatever they are.
+	// Those learned first, the latest first, whatever they are; those with
+	// more than one kana of okurigana after the reading typed.
 	s.line = "会たり"
 	s.p.CompleteDone(ctx, s, OkuriAri, "あt", "会", "会たり")
 	s.typ("Atari")
 	s.line = "当たり前"
 	s.p.CompleteDone(ctx, s, OkuriNasi, "あたりまえ", "当たり前", "当たり前")
 	s.typ("Atari")
-	if got, want := mixed(), []string{"当たり前", "会たり", "辺り", "当たり", "中り", "当り"}; !slices.Equal(got, want) {
+	if got, want := mixed(), []string{"当たり前", "辺り", "当たり", "会たり", "中り", "当り"}; !slices.Equal(got, want) {
 		t.Errorf("mixed after learning: %v, want %v", got, want)
 	}
 	// Romaji not yet kana: none with okurigana.
@@ -347,5 +348,43 @@ func TestSplitReading(t *testing.T) {
 		if got := tc.oc.SplitReading(); got != tc.want {
 			t.Errorf("%+v: %q, want %q", tc.oc, got, tc.want)
 		}
+	}
+}
+
+// Those learned with more than one kana of okurigana come after the
+// candidates of the reading typed: of かいとう, 書いとう (か*いとう, of かi
+// learned with 書いた) is no word.
+func TestCompleteMixedLearnedLongOkuriAfterTyped(t *testing.T) {
+	s := newSim(t, Config{Dictionaries: []Dictionary{memDict{
+		ari: map[string][]string{
+			"かi": {"書"},
+		},
+		nasi: map[string][]string{
+			"かいとう":   {"回答", "解答", "解凍", "怪盗"},
+			"かいとうしゃ": {"回答者"},
+		},
+	}}})
+	ctx := context.Background()
+	mixed := func() []string {
+		t.Helper()
+		r, ok := s.p.Reading()
+		if !ok {
+			t.Fatal("no reading")
+		}
+		var out []string
+		for _, c := range s.p.CompleteMixed(ctx, r) {
+			out = append(out, c.Candidate+c.Okuri)
+		}
+		return out
+	}
+	s.typ("Ka")
+	s.line = "書いた"
+	s.p.CompleteDone(ctx, s, OkuriAri, "かi", "書", "書いた")
+	s.typ("Kaitou")
+	s.line = "回答"
+	s.p.CompleteDone(ctx, s, OkuriNasi, "かいとう", "回答", "回答")
+	s.typ("Kaitou")
+	if got, want := mixed(), []string{"回答", "解答", "解凍", "怪盗", "書いとう", "回答者"}; !slices.Equal(got, want) {
+		t.Errorf("mixed: %v, want %v", got, want)
 	}
 }
