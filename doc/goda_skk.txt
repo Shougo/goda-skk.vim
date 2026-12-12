@@ -691,42 +691,26 @@ karukan.New({params})                                       *goda-skk-karukan*
 				(faster)
 		Candidates, ContextLength, OkuriAri, Margin, Timeout
 				as those of |goda-skk-convserver|
-		karukan-server is built from the karukan repository (Rust
-		1.95 or later, cmake, a C/C++ compiler, and clang):
+		karukan-server is built from the karukan repository (git,
+		Rust 1.95 or later, cmake, a C/C++ compiler, and clang).
+		tools/karukan-server.sh of goda-skk.vim clones it (into
+		~/.cache/goda-skk/karukan, or the directory given), builds
+		karukan-server for this CPU (set RUSTFLAGS to build
+		otherwise), installs it in ~/.local/bin, and starts it when
+		you log in as a user service of systemd (on Linux; elsewhere
+		it only installs):
 >sh
-	cargo build --release -p karukan-cli --bin karukan-server
-	./target/release/karukan-server
+	sh tools/karukan-server.sh
 <
-		It downloads the models from Hugging Face when it starts for
-		the first time, and loads them in a few seconds when it
-		starts; the dictionaries before it work meanwhile.
-		To start it when you log in, on Linux with systemd, as a
-		user service:
->sh
-	install -Dm755 target/release/karukan-server \
-	    ~/.local/bin/karukan-server
-	mkdir -p ~/.config/systemd/user
-	cat > ~/.config/systemd/user/karukan-server.service <<'EOF'
-	[Unit]
-	Description=karukan-server (neural kana-kanji conversion)
-
-	[Service]
-	ExecStart=%h/.local/bin/karukan-server
-	Restart=on-failure
-
-	[Install]
-	WantedBy=default.target
-	EOF
-	systemctl --user daemon-reload
-	systemctl --user enable --now karukan-server
-<
-		Its log: `journalctl --user -u karukan-server`.  Built
-		again (a new version of karukan), it is installed again
-		(the install above); then, or when its config.toml
-		changed (a model added), restart it:
->sh
+		Run it again to update karukan: it pulls, builds, installs
+		and restarts the service.  It downloads the models from
+		Hugging Face when it starts for the first time, and loads
+		them in a few seconds when it starts; the dictionaries
+		before it work meanwhile.  After its config.toml changed
+		(a model added), restart it: >sh
 	systemctl --user restart karukan-server
 <
+		Its log: `journalctl --user -u karukan-server`.
 
                                                                *goda-skk-zenz*
 		karukan-server also runs zenz-v3.2 of azooKey
