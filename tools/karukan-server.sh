@@ -3,14 +3,41 @@
 # ~/.local/bin, and starts it as a user service of systemd, or restarts it:
 # run it again to update karukan.
 #
-#	sh tools/karukan-server.sh [directory]
+#	sh tools/karukan-server.sh [--port PORT] [directory]
 #
 # The karukan repository is cloned into the directory, or pulled there
 # (default ~/.cache/goda-skk/karukan). It needs git, Rust 1.95 or later,
 # cmake, a C/C++ compiler and clang. It is built for this CPU
 # (-C target-cpu=native, much faster); set RUSTFLAGS to build otherwise
-# (RUSTFLAGS= for any CPU). Without systemd (macOS), it only installs.
+# (RUSTFLAGS= for any CPU). The service listens on PORT (default 3000,
+# that of karukan.DefaultURL): its unit is written again each time.
+# Without systemd (macOS), it only installs.
 set -eu
+
+usage() {
+	echo "usage: $0 [--port PORT] [directory]" >&2
+	exit 2
+}
+port=
+while [ $# -gt 0 ]; do
+	case $1 in
+	-p | --port)
+		[ $# -ge 2 ] || usage
+		port=$2
+		shift 2
+		;;
+	--port=*)
+		port=${1#--port=}
+		shift
+		;;
+	-*) usage ;;
+	*) break ;;
+	esac
+done
+[ $# -le 1 ] || usage
+case $port in
+'' | *[!0-9]*) [ -z "$port" ] || usage ;;
+esac
 
 src=${1:-${XDG_CACHE_HOME:-$HOME/.cache}/goda-skk/karukan}
 bin=$HOME/.local/bin/karukan-server
@@ -38,24 +65,31 @@ if ! command -v systemctl >/dev/null 2>&1; then
 	echo "No systemd: start $bin yourself."
 	exit 0
 fi
-if [ ! -f "$unit" ]; then
-	mkdir -p "$(dirname "$unit")"
-	cat >"$unit" <<'EOF'
+mkdir -p "$(dirname "$unit")"
+cat >"$unit" <<EOF
 [Unit]
 Description=karukan-server (neural kana-kanji conversion)
 
 [Service]
-ExecStart=%h/.local/bin/karukan-server
+ExecStart=%h/.local/bin/karukan-server${port:+ --port $port}
 Restart=on-failure
 
 [Install]
 WantedBy=default.target
 EOF
-	systemctl --user daemon-reload
-	systemctl --user enable --now karukan-server
-	echo "Started the user service karukan-server ($unit)."
-else
-	systemctl --user restart karukan-server
-	echo "Restarted the user service karukan-server."
+echo "Wrote $unit."
+# A unit made before is enabled too, and one that failed too often
+# (start-limit-hit) starts again.
+systemctl --user daemon-reload
+systemctl --user enable -q karukan-server
+systemctl --user reset-failed karukan-server 2>/dev/null || true
+systemctl --user restart karukan-server
+sleep 2
+if ! systemctl --user is-active -q karukan-server; then
+	journalctl --user -u karukan-server -n 10 --no-pager >&2 || true
+	echo "karukan-server did not start: is its port (${port:-3000})" \
+		"used by another server?" >&2
+	exit 1
 fi
+echo "Started the user service karukan-server."
 echo "Its log: journalctl --user -u karukan-server"
