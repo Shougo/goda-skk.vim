@@ -49,6 +49,22 @@ type SureDictionary interface {
 	LookupSure(ctx context.Context, typ HenkanType, word, okuri, before string) (candidates []string, sure bool, err error)
 }
 
+// RankDictionary is a dictionary that ranks the candidates of a reading by
+// the text before it, with a score for each (dictionary/karukan: the log
+// probability of the model): wrapped with Rerank, LookupRank is called
+// instead of the other lookups (okuri as for SureDictionary).
+type RankDictionary interface {
+	Dictionary
+	LookupRank(ctx context.Context, typ HenkanType, word, okuri, before string) ([]Ranked, error)
+}
+
+// Ranked is a candidate of a RankDictionary and its score, higher for a
+// more likely one (NaN: unknown).
+type Ranked struct {
+	Candidate string
+	Score     float64
+}
+
 // OkuriDictionary is a ContextDictionary that also converts a reading with
 // okurigana knowing the okurigana typed ("い" of "おおi"): LookupOkuri is
 // called instead of LookupContext for one, with okuri.
@@ -96,6 +112,25 @@ func Prefer(d Dictionary) Dictionary {
 	return o
 }
 
+// Rerank returns d that orders the candidates of the dictionaries before it,
+// and gives none of its own: those d ranks come first, in its order, then
+// the others in theirs. d is asked only for a reading with two candidates
+// or more. Where the user dictionary learned the first, the one confirmed
+// last stays first, unless d ranks another first by margin more than it
+// (its score minus that of the one learned; math.Inf(1): never); the
+// others are not moved. dictionary/karukan with a model of zenz-v3.2 tells
+// most homophones by the text before them, but loses to the order learned
+// in ordinary text: in "こころ", with SKK-JISYO.L, 86.1% of the first
+// candidates are right ordered by it, 87.6% by the order learned, and
+// 88.3% with Rerank (margin 3, which keeps 72.1% of the homophones of
+// ja-homophone-bench right, where the order learned has 42.5%).
+func Rerank(d Dictionary, margin float64) Dictionary {
+	o := wrap(d)
+	o.rerank = true
+	o.margin = margin
+	return o
+}
+
 // NoWait returns d skipped while it is still being read, rather than
 // waited for: a large dictionary file (engine.NewJisyo) read when the plugin
 // starts gives no candidates to a conversion or a completion before it is
@@ -120,11 +155,12 @@ func skipped(d Dictionary, opt option) bool {
 	return opt.noWait && ok && !r.ready()
 }
 
-// option is a dictionary with the options of NoLearn, Fallback, Prefer and
-// NoWait.
+// option is a dictionary with the options of NoLearn, Fallback, Prefer,
+// Rerank (and its margin) and NoWait.
 type option struct {
 	Dictionary
-	noLearn, fallback, prefer, noWait bool
+	noLearn, fallback, prefer, rerank, noWait bool
+	margin                                    float64
 }
 
 // wrap returns d with its options, NoLearn(Fallback(d)) being one option.
@@ -200,7 +236,8 @@ func (l *library) all() []Dictionary {
 func (l *library) hasContext() bool {
 	for _, d := range l.all() {
 		d, _ := unwrap(d)
-		if _, ok := d.(ContextDictionary); ok {
+		switch d.(type) {
+		case ContextDictionary, RankDictionary:
 			return true
 		}
 	}
@@ -279,6 +316,7 @@ func (l *library) lookupWith(ctx context.Context, typ HenkanType, word, okuri st
 		f.trace = &lookupTrace{sources: map[string][]string{}, times: map[string]float64{}, context: -1}
 	}
 	pattern := numberWord(word)
+	var rankers []int
 	for i, d := range l.all() {
 		if i == 1 && l.user != nil {
 			q.learnedFirst = len(f.out) > 0
@@ -287,9 +325,20 @@ func (l *library) lookupWith(ctx context.Context, typ HenkanType, word, okuri st
 		if (opt.fallback && len(f.out) > 0) || skipped(d, opt) {
 			continue
 		}
+		if opt.rerank {
+			// It orders the candidates, those of the inflections too.
+			rankers = append(rankers, i)
+			continue
+		}
 		q.lookupIn(ctx, &f, &x, dictionaryName(i, d), d, opt, pattern)
 	}
 	q.lookupInflected(ctx, &f, &x)
+	if !blocksOnly && pattern == word {
+		for _, i := range rankers {
+			d, opt := unwrap(l.all()[i])
+			q.rerank(ctx, &f, &x, dictionaryName(i, d), d, opt)
+		}
+	}
 	q.putPreferredFirst(&f, &x)
 	// Learned after the words before, whatever the dictionaries, the order
 	// learned and Prefer say: but not the completions.
@@ -468,6 +517,64 @@ func (q *lookupQuery) finishTrace(f *lookupFound, x *lookupScratch) {
 		f.trace.context = utf8.RuneCountInString(*x.text)
 	}
 	q.l.trace = f.trace
+}
+
+// rerank orders the candidates found by the dictionary d (name), wrapped
+// with Rerank (see there).
+func (q *lookupQuery) rerank(ctx context.Context, f *lookupFound, x *lookupScratch, name string, d Dictionary, opt option) {
+	rd, ok := d.(RankDictionary)
+	if !ok || len(f.out) < 2 {
+		return
+	}
+	o := ""
+	if q.typ == OkuriAri {
+		o = q.typed
+	}
+	start := time.Now()
+	ranked, err := rd.LookupRank(ctx, q.typ, q.word, o, x.beforeText())
+	f.trace.took(name, start)
+	q.l.report(err)
+	// The words found that d ranks, in its order, each once.
+	var order []Ranked
+	at := map[string]int{}
+	for _, r := range ranked {
+		w := candidateWord(normalizeCandidate(r.Candidate))
+		if _, found := x.seen[w]; !found {
+			continue
+		}
+		if _, dup := at[w]; !dup {
+			at[w] = len(order)
+			order = append(order, Ranked{Candidate: w, Score: r.Score})
+		}
+	}
+	if len(order) == 0 {
+		return
+	}
+	first := candidateWord(f.out[0])
+	if q.learnedFirst {
+		// The one learned stays first, unless d is sure of another.
+		j, ok := at[first]
+		if !ok || order[0].Candidate == first || !(order[0].Score-order[j].Score >= opt.margin) {
+			return
+		}
+		order = order[:1]
+	}
+	out := make([]string, 0, len(f.out))
+	for _, r := range order {
+		out = append(out, f.out[x.seen[r.Candidate]])
+	}
+	for _, c := range f.out {
+		if _, ok := at[candidateWord(c)]; !ok || (q.learnedFirst && candidateWord(c) != order[0].Candidate) {
+			out = append(out, c)
+		}
+	}
+	if f.trace != nil && candidateWord(out[0]) != first {
+		f.trace.first, f.trace.preferred = first, candidateWord(out[0])
+	}
+	f.out = out
+	for i, c := range f.out {
+		x.seen[candidateWord(c)] = i
+	}
 }
 
 // putPreferredFirst moves the word preferred to the top, unless the user

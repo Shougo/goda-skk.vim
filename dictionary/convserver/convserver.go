@@ -33,6 +33,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -198,6 +199,28 @@ func (d *Dictionary) LookupSure(ctx context.Context, typ engine.HenkanType, word
 	return texts(cs), sure, err
 }
 
+// LookupRank is LookupSure with the scores of the candidates (NaN where
+// the server gives none), for engine.Rerank.
+func (d *Dictionary) LookupRank(ctx context.Context, typ engine.HenkanType, word, okuri, before string) ([]engine.Ranked, error) {
+	var cs []scored
+	var err error
+	switch {
+	case typ == engine.OkuriAri:
+		cs, err = d.stems(ctx, word, okuri, before)
+	case word != "" && !strings.Contains(word, "#"):
+		cs, err = d.convert(ctx, word, before)
+	}
+	var out []engine.Ranked
+	for _, c := range cs {
+		s := math.NaN()
+		if c.known {
+			s = c.score
+		}
+		out = append(out, engine.Ranked{Candidate: c.text, Score: s})
+	}
+	return out, err
+}
+
 // stems are the stems of the candidates of the stem of word with okuri,
 // after before (Params.OkuriAri), each with the score of its first one.
 func (d *Dictionary) stems(ctx context.Context, word, okuri, before string) ([]scored, error) {
@@ -357,4 +380,5 @@ func (d *Dictionary) fail() {
 var (
 	_ engine.OkuriDictionary = (*Dictionary)(nil)
 	_ engine.SureDictionary  = (*Dictionary)(nil)
+	_ engine.RankDictionary  = (*Dictionary)(nil)
 )

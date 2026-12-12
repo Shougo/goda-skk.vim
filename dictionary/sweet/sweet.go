@@ -67,5 +67,6 @@ func New(p Params) *Dictionary {
 var (
 	_ engine.OkuriDictionary   = (*Dictionary)(nil)
 	_ engine.SureDictionary    = (*Dictionary)(nil)
+	_ engine.RankDictionary    = (*Dictionary)(nil)
 	_ engine.ContextDictionary = (*Dictionary)(nil)
 )

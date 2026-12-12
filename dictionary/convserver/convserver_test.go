@@ -3,6 +3,7 @@ package convserver
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -325,5 +326,49 @@ func TestLookupSure(t *testing.T) {
 	// Without OkuriAri, nothing for a reading with okurigana.
 	if cs, _, _ := New(Params{URL: srv.URL}).LookupSure(ctx, engine.OkuriAri, "かk", "く", "恥を"); cs != nil {
 		t.Errorf("not OkuriAri: %q", cs)
+	}
+}
+
+func TestLookupRank(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req request
+		json.NewDecoder(r.Body).Decode(&req)
+		switch req.Hiragana {
+		case "きしゃ":
+			w.Write([]byte(`{"candidates":["汽車","記者"],"candidate_tokens":[{"text":"汽車","score":-0.1},{"text":"記者","score":-3.9}]}`))
+		case "かく": // the stems: 掻 -0.5, 書 -3.0 (かく is no stem)
+			w.Write([]byte(`{"candidates":["かく","掻く","書く"],"candidate_tokens":[{"text":"かく","score":-0.2},{"text":"掻く","score":-0.5},{"text":"書く","score":-3.0}]}`))
+		case "こうか": // an older server: no scores
+			w.Write([]byte(`{"candidates":["硬貨","効果"]}`))
+		}
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+	d := New(Params{URL: srv.URL, OkuriAri: true})
+	show := func(rs []engine.Ranked) string {
+		var out []string
+		for _, r := range rs {
+			out = append(out, fmt.Sprintf("%s:%g", r.Candidate, r.Score))
+		}
+		return strings.Join(out, " ")
+	}
+	for _, c := range []struct {
+		typ                 engine.HenkanType
+		word, okuri, before string
+		want                string
+	}{
+		{engine.OkuriNasi, "きしゃ", "", "駅の", "汽車:-0.1 記者:-3.9"},
+		{engine.OkuriAri, "かk", "く", "恥を", "掻:-0.5 書:-3"},
+		{engine.OkuriNasi, "こうか", "", "十円", "硬貨:NaN 効果:NaN"},
+		{engine.OkuriNasi, "#ねん", "", "", ""},
+	} {
+		rs, err := d.LookupRank(ctx, c.typ, c.word, c.okuri, c.before)
+		if got := show(rs); err != nil || got != c.want {
+			t.Errorf("%s %s: %q %v, want %q", c.before, c.word, got, err, c.want)
+		}
+	}
+	// Without OkuriAri, nothing for a reading with okurigana.
+	if rs, _ := New(Params{URL: srv.URL}).LookupRank(ctx, engine.OkuriAri, "かk", "く", "恥を"); rs != nil {
+		t.Errorf("not OkuriAri: %v", rs)
 	}
 }

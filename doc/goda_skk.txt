@@ -722,6 +722,42 @@ karukan.New({params})                                       *goda-skk-karukan*
 <
 		Its log: `journalctl --user -u karukan-server`.
 
+							*goda-skk-zenz*
+		karukan-server also runs zenz-v3.2 of azooKey
+		("https://huggingface.co/Miwa-Keita"), which tells
+		homophones by the text before them better than karukan's
+		own models (|goda-skk-rerank|).  Its GGUF names a
+		pre-tokenizer llama.cpp does not know, and karukan wants a
+		tokenizer.json beside it: make both once (with the Python
+		packages gguf and tokenizers):
+>sh
+	pip install gguf tokenizers
+	mkdir -p ~/.local/share/zenz-v3.2-small
+	cd ~/.local/share/zenz-v3.2-small
+	hf=https://huggingface.co/Miwa-Keita
+	curl -LO $hf/zenz-v3.2-small-gguf/resolve/main/ggml-model-Q5_K_M.gguf
+	curl -LO $hf/zenz-v3.2-small/resolve/main/vocab.json
+	curl -LO $hf/zenz-v3.2-small/resolve/main/merges.txt
+	gguf-new-metadata --pre-tokenizer default \
+	    ggml-model-Q5_K_M.gguf zenz-v3.2-small.gguf
+	python3 - <<'EOF'
+	from tokenizers import Tokenizer, models, pre_tokenizers, decoders
+	t = Tokenizer(models.BPE.from_file("vocab.json", "merges.txt"))
+	t.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+	t.decoder = decoders.ByteLevel()
+	t.add_special_tokens(["<s>", "</s>", "[PAD]", "[UNK]"])
+	t.save("tokenizer.json")
+	EOF
+<
+		Then add it to ~/.config/karukan-im/config.toml (a key
+		with a "." is quoted) and restart karukan-server:
+>toml
+	[models]
+	"zenz-v3.2-small" = "/home/you/.local/share/zenz-v3.2-small/zenz-v3.2-small.gguf"
+<
+		and give its key as Model.  zenz-v3.2-xsmall is made the
+		same way: faster, and less right.
+
 sweet.New({params})                                           *goda-skk-sweet*
 		Kana-kanji conversion by sweet-server of Sweet IME
 		("https://github.com/frost-1256/sweet-ime"): a lattice of
@@ -790,6 +826,46 @@ engine.Prefer({dictionary})                                  *goda-skk-prefer*
 		of |goda-skk-karukan|).  Not with Fallback: it is looked
 		up only when they give no candidates.
 
+engine.Rerank({dictionary}, {margin})                        *goda-skk-rerank*
+		{dictionary} that orders the candidates of the
+		dictionaries before it by the text before the reading
+		(|goda-skk-context|), and gives none of its own: those it
+		ranks come first, in its order, then the others in theirs.
+		It is asked only for a reading with two candidates or
+		more, and not for completions.  Where the user dictionary
+		learned the first, the one confirmed last stays first,
+		unless {dictionary} ranks another first by {margin} more
+		than it (the difference of their scores; math.Inf(1):
+		never); the others stay in the order learned.
+		{dictionary} is an engine.RankDictionary
+		(|goda-skk-context|): |goda-skk-karukan|, best with a model
+		of zenz-v3.2 (|goda-skk-zenz|), whose scores are log
+		probabilities.  With OkuriAri, it orders the readings with
+		okurigana too.  With SKK-JISYO.L and zenz-v3.2-small, OkuriAri,
+		the first candidates right (ja-homophone-bench's homophones
+		in wikipedia.jsonl, after its training sentences, and
+		"こころ" of Natsume Soseki typed in order, of 1511 and
+		23076 words with two candidates or more):
+			margin		homophones	こころ
+			(not Rerank)	42.5%		87.6%
+			0		82.0%		85.7%
+			3		72.1%		88.3%
+			5		61.4%		88.9%
+			math.Inf(1)	42.5%		88.7%
+		(ordering all, learned or not: 90.3% and 86.1%).  The
+		order learned is right for most words typed again, and the
+		homophones are few in ordinary text: a margin of 3 or so
+		keeps both.
+		Placed with |goda-skk-fallback| for the readings the
+		dictionaries do not have, one server serves both: >go
+	Dictionaries: []engine.Dictionary{
+		engine.NewJisyo("~/.skk/SKK-JISYO.L", ""),
+		engine.Rerank(karukan.New(karukan.Params{
+			Model: "zenz-v3.2-small", OkuriAri: true}), 3),
+		engine.Fallback(engine.NoLearn(karukan.New(karukan.Params{
+			Model: "zenz-v3.2-small", Candidates: 10}))),
+	},
+<
 engine.NoWait({dictionary})                                  *goda-skk-nowait*
 		{dictionary} skipped while it is still being read, rather
 		than waited for.  The dictionary files are read in the
@@ -868,6 +944,14 @@ its candidates whether it is sure of the first (okuri is "" for a reading
 without okurigana). >go
 	LookupSure(ctx context.Context, typ engine.HenkanType,
 	word, okuri, before string) ([]string, bool, error)
+<
+A dictionary that also has this method is an engine.RankDictionary: wrapped
+with |goda-skk-rerank|, it is called instead of the others, and gives the
+candidates it ranks, in order, each with its score, higher for a more
+likely one (math.NaN(): unknown). >go
+	LookupRank(ctx context.Context, typ engine.HenkanType,
+	word, okuri, before string) ([]engine.Ranked, error)
+	// engine.Ranked: struct{ Candidate string; Score float64 }
 <
 
 Readings with digits look up "#" in the dictionaries (the reading "1かい"
