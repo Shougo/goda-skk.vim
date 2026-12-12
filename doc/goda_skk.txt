@@ -722,7 +722,7 @@ karukan.New({params})                                       *goda-skk-karukan*
 <
 		Its log: `journalctl --user -u karukan-server`.
 
-							*goda-skk-zenz*
+                                                               *goda-skk-zenz*
 		karukan-server also runs zenz-v3.2 of azooKey
 		("https://huggingface.co/Miwa-Keita"), which tells
 		homophones by the text before them better than karukan's
