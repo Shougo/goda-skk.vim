@@ -759,14 +759,28 @@ sweet.New({params})                                           *goda-skk-sweet*
 				as those of |goda-skk-convserver|
 				(sweet-server gives no scores: its first
 				candidate is always sure)
-		How to build sweet-server, its system dictionary and the
-		model, and to start it as a user service: "sweet-server"
-		in docs/ADVANCED.md of Sweet IME (in Japanese).  In short,
-		with the system dictionary built in data/system.dict:
+		On Linux, tools/sweet-server.sh of goda-skk.vim clones Sweet
+		IME (into ~/.cache/goda-skk/sweet-ime, or the directory
+		given) with the dictionary of Mozc, builds sweet-server for
+		this CPU (set RUSTFLAGS to build otherwise) and its system
+		dictionary, installs them in ~/.local/bin and
+		~/.local/share/sweet-ime with zenz-v3.1-small, and starts
+		sweet-server when you log in as a user service of systemd
+		(git, Rust, bash, curl, unzip and a C compiler):
 >sh
-	cargo build --release --locked -p sweet-server
-	./target/release/sweet-server data/system.dict
+	sh tools/sweet-server.sh --port 3001
 <
+		Give the URL "http://127.0.0.1:3001" then: without --port,
+		it listens on 3000, where karukan-server listens by
+		default.  "--zenz xsmall" installs zenz-v3.1-xsmall (about
+		4 times faster, and less right), "--zenz none" removes the
+		model (the dictionary only); without it the model
+		installed is kept.  Run it again to update Sweet IME: it
+		pulls, builds, rebuilds the system dictionary only when its
+		sources changed, installs and restarts the service.  More
+		(also on Windows and macOS, where the Sweet IME app has
+		sweet-server): "sweet-server" in docs/ADVANCED.md of Sweet
+		IME (in Japanese).
 
 For example, the dictionary file first, then the server, then Google:
 >go
