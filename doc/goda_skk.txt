@@ -720,7 +720,13 @@ karukan.New({params})                                       *goda-skk-karukan*
 	systemctl --user daemon-reload
 	systemctl --user enable --now karukan-server
 <
-		Its log: `journalctl --user -u karukan-server`.
+		Its log: `journalctl --user -u karukan-server`.  Built
+		again (a new version of karukan), it is installed again
+		(the install above); then, or when its config.toml
+		changed (a model added), restart it:
+>sh
+	systemctl --user restart karukan-server
+<
 
                                                                *goda-skk-zenz*
 		karukan-server also runs zenz-v3.2 of azooKey
@@ -728,35 +734,25 @@ karukan.New({params})                                       *goda-skk-karukan*
 		homophones by the text before them better than karukan's
 		own models (|goda-skk-rerank|).  Its GGUF names a
 		pre-tokenizer llama.cpp does not know, and karukan wants a
-		tokenizer.json beside it: make both once (with the Python
-		packages gguf and tokenizers):
+		tokenizer.json beside it: tools/zenz-model.sh of goda-skk.vim
+		makes both once (it needs curl and python3, and installs
+		the Python packages gguf and tokenizers in a temporary
+		directory):
 >sh
-	pip install gguf tokenizers
-	mkdir -p ~/.local/share/zenz-v3.2-small
-	cd ~/.local/share/zenz-v3.2-small
-	hf=https://huggingface.co/Miwa-Keita
-	curl -LO $hf/zenz-v3.2-small-gguf/resolve/main/ggml-model-Q5_K_M.gguf
-	curl -LO $hf/zenz-v3.2-small/resolve/main/vocab.json
-	curl -LO $hf/zenz-v3.2-small/resolve/main/merges.txt
-	gguf-new-metadata --pre-tokenizer default \
-	    ggml-model-Q5_K_M.gguf zenz-v3.2-small.gguf
-	python3 - <<'EOF'
-	from tokenizers import Tokenizer, models, pre_tokenizers, decoders
-	t = Tokenizer(models.BPE.from_file("vocab.json", "merges.txt"))
-	t.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
-	t.decoder = decoders.ByteLevel()
-	t.add_special_tokens(["<s>", "</s>", "[PAD]", "[UNK]"])
-	t.save("tokenizer.json")
-	EOF
+	sh tools/zenz-model.sh small
 <
-		Then add it to ~/.config/karukan-im/config.toml (a key
-		with a "." is quoted) and restart karukan-server:
->toml
+		makes ~/.local/share/zenz-v3.2-small/zenz-v3.2-small.gguf
+		(the directory is its second argument), and tells the line
+		to add to the [models] table of
+		~/.config/karukan-im/config.toml (a key with a "." is
+		quoted): >toml
 	[models]
 	"zenz-v3.2-small" = "/home/you/.local/share/zenz-v3.2-small/zenz-v3.2-small.gguf"
 <
-		and give its key as Model.  zenz-v3.2-xsmall is made the
-		same way: faster, and less right.
+		Restart karukan-server (`systemctl --user restart
+		karukan-server` as the user service above), and give the
+		key as Model.
+		"xsmall" makes zenz-v3.2-xsmall: faster, and less right.
 
 sweet.New({params})                                           *goda-skk-sweet*
 		Kana-kanji conversion by sweet-server of Sweet IME
