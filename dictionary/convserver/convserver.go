@@ -298,8 +298,9 @@ func (d *Dictionary) convert(ctx context.Context, word, before string) ([]scored
 	}
 	var cs []scored
 	for _, c := range r.Candidates {
-		// The reading itself is no conversion.
-		if c != "" && c != word {
+		// The reading itself is no conversion, and a control character
+		// of the model (zenz's U+EE08) is no text.
+		if c != "" && c != word && !strings.ContainsFunc(c, isPrivate) {
 			s, ok := scores[c]
 			cs = append(cs, scored{text: c, score: s, known: ok})
 		}
@@ -311,6 +312,10 @@ func (d *Dictionary) convert(ctx context.Context, word, before string) ([]scored
 func (d *Dictionary) Complete(context.Context, string) ([]engine.Entry, error) {
 	return nil, nil
 }
+
+// isPrivate reports whether r is of the Private Use Area, where models of
+// kana-kanji conversion have their control characters.
+func isPrivate(r rune) bool { return r >= 0xE000 && r <= 0xF8FF }
 
 // isLocal reports whether rawURL is on the local machine: its host is
 // localhost or a loopback address (not resolved).

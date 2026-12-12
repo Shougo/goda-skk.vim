@@ -284,7 +284,8 @@ func TestLookupSure(t *testing.T) {
 		switch req.Hiragana {
 		case "きしゃ": // sure after 駅
 			if strings.Contains(req.Context, "駅") {
-				w.Write([]byte(`{"candidates":["汽車","記者"],"candidate_tokens":[{"text":"汽車","score":-0.1},{"text":"記者","score":-3.9}]}`))
+				// With a control character of zenz, left out.
+				w.Write([]byte(`{"candidates":["汽車","汽車\uee08","記者"],"candidate_tokens":[{"text":"汽車","score":-0.1},{"text":"汽車\uee08","score":-2.0},{"text":"記者","score":-3.9}]}`))
 			} else {
 				w.Write([]byte(`{"candidates":["記者","汽車"],"candidate_tokens":[{"text":"記者","score":-1.0},{"text":"汽車","score":-1.5}]}`))
 			}
