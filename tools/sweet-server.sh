@@ -19,7 +19,8 @@
 # the model go in ~/.local/share/sweet-ime, where sweet-server finds them.
 # MODEL is small (zenz-v3.1-small: the default, more accurate), xsmall
 # (zenz-v3.1-xsmall: about 4 times faster) or none (the dictionary only);
-# without --zenz the model installed is kept.
+# without --zenz the model installed (or none) is kept, and its name is
+# told.
 #
 # The service listens on 127.0.0.1:PORT (default 3000, that of
 # sweet.DefaultURL and karukan-server: give another one to run both): its
@@ -154,14 +155,38 @@ if [ ! -f "$data/system.dict" ] ||
 	echo "Installed the system dictionary in $data/system.dict."
 fi
 
-[ -n "$zenz" ] || [ -f "$data/zenz.swz" ] || zenz=small
+# The first time, zenz-v3.1-small; after --zenz none, none still.
+[ -n "$zenz" ] || [ -f "$data/zenz.swz" ] ||
+	[ "$(cat "$data/zenz.swz.model" 2>/dev/null || true)" = none ] ||
+	zenz=small
 case $zenz in
 small | xsmall)
 	sh "$src/scripts/get-zenz.sh" "Miwa-Keita/zenz-v3.1-$zenz" "$data/zenz.swz"
+	echo "zenz-v3.1-$zenz" >"$data/zenz.swz.model"
 	;;
 none)
 	rm -f "$data/zenz.swz"
+	echo none >"$data/zenz.swz.model"
 	echo "Removed the model: sweet-server converts by the dictionary only."
+	;;
+'')
+	# The name of the model kept, which the script wrote when it
+	# installed it: one installed otherwise (get-zenz.sh of Sweet IME
+	# installs zenz-v3.1-xsmall by default) has only its size.
+	if [ -f "$data/zenz.swz" ]; then
+		model=$(cat "$data/zenz.swz.model" 2>/dev/null || true)
+		size=$(($(wc -c <"$data/zenz.swz") / 1000000))
+		if [ -n "$model" ]; then
+			echo "Kept the model $model ($data/zenz.swz, $size MB)."
+		else
+			echo "Kept a model not installed by this script" \
+				"($data/zenz.swz, $size MB; zenz-v3.1-small" \
+				"is 380 MB): --zenz small replaces it."
+		fi
+	else
+		echo "No model (--zenz none): sweet-server converts by the" \
+			"dictionary only."
+	fi
 	;;
 esac
 

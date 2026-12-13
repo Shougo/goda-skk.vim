@@ -781,7 +781,9 @@ sweet.New({params})                                           *goda-skk-sweet*
 		default.  "--zenz xsmall" installs zenz-v3.1-xsmall (about
 		4 times faster, and less right), "--zenz none" removes the
 		model (the dictionary only); without it the model
-		installed is kept.  Run it again to update Sweet IME: it
+		installed (or none) is kept, and its name and size are
+		told: a model of Sweet IME's scripts/get-zenz.sh
+		(zenz-v3.1-xsmall by default) has no name there.  Run it again to update Sweet IME: it
 		pulls, builds, rebuilds the system dictionary only when its
 		sources changed, installs and restarts the service; with
 		"--uninstall", it stops the service and removes it and
