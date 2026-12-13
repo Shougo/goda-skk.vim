@@ -635,7 +635,8 @@ convserver.New({params})                                 *goda-skk-convserver*
 		(karukan.New(), sweet.New()), and another one is used with
 		it as it is.
 		It converts readings without okurigana as one phrase (with
-		OkuriAri, those with okurigana too), and does not complete.
+		OkuriAri, those with okurigana too), and completes the
+		reading typed with its conversion (with CompleteLength).
 		{params} (convserver.Params):
 		URL		the server (default convserver.DefaultURL,
 				"http://127.0.0.1:3000")
@@ -663,6 +664,16 @@ convserver.New({params})                                 *goda-skk-convserver*
 				second for |goda-skk-prefer| to put it
 				first (default 2; new(0.0) for always);
 				without the scores, it is first
+		CompleteLength	the length, in kana, from which the
+				reading typed is completed with its
+				conversion, after the text of the line
+				before it (default 0: it completes
+				nothing).  It asks the server at every
+				key: for one as fast as sweet-server
+				(|goda-skk-sweet|).  Wrapped with
+				|goda-skk-fallback|, it completes only
+				the readings the dictionaries before it
+				do not complete: a phrase
 		Timeout		for a request (default time.Second)
 		A request not answered in time gives nothing, as does a
 		server still loading its models (503), and a server that
@@ -689,7 +700,8 @@ karukan.New({params})                                       *goda-skk-karukan*
 				server's default model)
 		BeamSearch	"" (the server's default) or "d1_greedy"
 				(faster)
-		Candidates, ContextLength, OkuriAri, Margin, Timeout
+		Candidates, ContextLength, OkuriAri, Margin,
+		CompleteLength, Timeout
 				as those of |goda-skk-convserver|
 		karukan-server is built from the karukan repository (git,
 		Rust 1.95 or later, cmake, a C/C++ compiler, and clang).
@@ -757,7 +769,8 @@ sweet.New({params})                                           *goda-skk-sweet*
 				"http://127.0.0.1:3000", that of
 				karukan-server: give another one to run
 				both)
-		Candidates, ContextLength, OkuriAri, Margin, Timeout
+		Candidates, ContextLength, OkuriAri, Margin,
+		CompleteLength, Timeout
 				as those of |goda-skk-convserver|
 				(sweet-server after Sweet IME 2.2.0 gives
 				the scores of the candidates its model
@@ -793,6 +806,13 @@ sweet.New({params})                                           *goda-skk-sweet*
 		(also on Windows and macOS, where the Sweet IME app has
 		sweet-server): "sweet-server" in docs/ADVANCED.md of Sweet
 		IME (in Japanese).
+		It is fast enough to complete the reading typed with its
+		conversion, a phrase that the dictionaries do not have,
+		as it is typed (CompleteLength of |goda-skk-convserver|):
+>go
+	engine.Fallback(engine.NoLearn(sweet.New(sweet.Params{
+		Candidates: 10, CompleteLength: 3}))),
+<
 
 For example, the dictionary file first, then the server, then Google:
 >go

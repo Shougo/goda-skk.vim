@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -370,5 +371,47 @@ func TestLookupRank(t *testing.T) {
 	// Without OkuriAri, nothing for a reading with okurigana.
 	if rs, _ := New(Params{URL: srv.URL}).LookupRank(ctx, engine.OkuriAri, "かk", "く", "恥を"); rs != nil {
 		t.Errorf("not OkuriAri: %v", rs)
+	}
+}
+
+func TestCompleteContext(t *testing.T) {
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req request
+		json.NewDecoder(r.Body).Decode(&req)
+		asked = append(asked, req.Hiragana+"|"+req.Context)
+		if strings.Contains(req.Context, "駅") {
+			w.Write([]byte(`{"candidates":["汽車","記者"]}`))
+		} else {
+			w.Write([]byte(`{"candidates":["記者","汽車"]}`))
+		}
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+	// Not by default.
+	if es, err := New(Params{URL: srv.URL}).CompleteContext(ctx, "きしゃ", "駅の"); es != nil || err != nil || asked != nil {
+		t.Errorf("by default: %v %v %q", es, err, asked)
+	}
+	d := New(Params{URL: srv.URL, CompleteLength: 3})
+	for _, c := range []struct {
+		reading, before string
+		want            []engine.Entry
+	}{
+		{"きしゃ", "駅の", []engine.Entry{{Word: "きしゃ", Candidates: []string{"汽車", "記者"}}}},
+		{"きしゃ", "", []engine.Entry{{Word: "きしゃ", Candidates: []string{"記者", "汽車"}}}},
+		{"きし", "駅の", nil}, // shorter than CompleteLength
+		{"#かい", "第", nil}, // the pattern of digits
+	} {
+		es, err := d.CompleteContext(ctx, c.reading, c.before)
+		if err != nil || !reflect.DeepEqual(es, c.want) {
+			t.Errorf("%s %s: %v %v, want %v", c.before, c.reading, es, err, c.want)
+		}
+	}
+	// Complete has no text before.
+	if es, _ := d.Complete(ctx, "きしゃ"); len(es) != 1 || es[0].Candidates[0] != "記者" {
+		t.Errorf("complete: %v", es)
+	}
+	if want := []string{"きしゃ|駅の", "きしゃ|", "きしゃ|"}; !slices.Equal(asked, want) {
+		t.Errorf("asked %q, want %q", asked, want)
 	}
 }

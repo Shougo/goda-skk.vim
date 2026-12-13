@@ -21,6 +21,10 @@ type Reading struct {
 	Kana    string
 	Feed    string
 	VimMode string
+	// Before is the text of the line before the reading, for a
+	// ContextCompleter: the completion source sets it (Plugin.Reading
+	// does not).
+	Before string
 }
 
 // Completion is a candidate of a reading that starts with the one typed.
@@ -62,7 +66,13 @@ func (p *Plugin) Complete(ctx context.Context, r Reading) []Completion {
 	if len(prefixes) == 0 || r.Kana == "" && r.Feed == "" {
 		return nil
 	}
-	entries := p.lib.complete(ctx, prefixes)
+	// A ContextCompleter converts the reading typed: not one that the
+	// feed goes on with.
+	reading := ""
+	if r.Feed == "" {
+		reading = r.Kana
+	}
+	entries := p.lib.completeContext(ctx, prefixes, reading, r.Before)
 	// learned: how recently each reading of the user dictionary was.
 	learned := map[string]int64{}
 	p.lib.recency(learned, entries)

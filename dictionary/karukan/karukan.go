@@ -42,6 +42,8 @@ type Params struct {
 	OkuriAri bool
 	// Margin: convserver.Params.Margin.
 	Margin *float64
+	// CompleteLength: convserver.Params.CompleteLength.
+	CompleteLength int
 	// Timeout bounds a request (default 1 second).
 	Timeout time.Duration
 	// Client makes the requests (default http.DefaultClient).
@@ -64,15 +66,16 @@ func New(p Params) *Dictionary {
 		extra["beam_search_type"] = p.BeamSearch
 	}
 	return &Dictionary{convserver.New(convserver.Params{
-		URL:           p.URL,
-		Name:          "karukan",
-		Candidates:    p.Candidates,
-		Extra:         extra,
-		ContextLength: p.ContextLength,
-		OkuriAri:      p.OkuriAri,
-		Margin:        p.Margin,
-		Timeout:       p.Timeout,
-		Client:        p.Client,
+		URL:            p.URL,
+		Name:           "karukan",
+		Candidates:     p.Candidates,
+		Extra:          extra,
+		ContextLength:  p.ContextLength,
+		OkuriAri:       p.OkuriAri,
+		Margin:         p.Margin,
+		CompleteLength: p.CompleteLength,
+		Timeout:        p.Timeout,
+		Client:         p.Client,
 	})}
 }
 
@@ -81,4 +84,5 @@ var (
 	_ engine.SureDictionary    = (*Dictionary)(nil)
 	_ engine.RankDictionary    = (*Dictionary)(nil)
 	_ engine.ContextDictionary = (*Dictionary)(nil)
+	_ engine.ContextCompleter  = (*Dictionary)(nil)
 )

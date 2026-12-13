@@ -99,6 +99,7 @@ func (s source) Gather(ctx context.Context, _ sdk.Host, c *cmp.Context) (cmp.Gat
 		return g, nil
 	}
 	g.Start = len(c.Input) - len(r.PreEdit)
+	r.Before = c.Input[:g.Start]
 	var cs []engine.OkuriCompletion
 	if s.params.Okuri {
 		cs = s.p.CompleteMixed(ctx, r)

@@ -12,8 +12,9 @@
 //	},
 //
 // It converts readings without okurigana as one phrase (with OkuriAri,
-// those with okurigana too: an engine.OkuriDictionary), and does not
-// complete. Its candidates come after those of the dictionaries before it;
+// those with okurigana too: an engine.OkuriDictionary), and, with
+// CompleteLength, completes the reading typed with its conversion (an
+// engine.ContextCompleter). Its candidates come after those of the dictionaries before it;
 // wrapped as engine.Fallback(engine.NoLearn(...)), it converts only the
 // readings they do not have, and its phrases are not learned.
 // It is an engine.ContextDictionary: the end of the text before the reading
@@ -88,6 +89,14 @@ type Params struct {
 	// tells them, the first is right for 32: with 2, 26 come first and 1
 	// of them is wrong; with 0, 37 and 5.
 	Margin *float64
+	// CompleteLength is the length, in kana, from which the reading typed
+	// is completed with its conversion after the text of the line before
+	// it (0, the default: it completes nothing). A request goes at every
+	// key then: for a server as fast as sweet-server (about 10
+	// milliseconds a word). Wrapped as engine.Fallback(engine.NoLearn(...)),
+	// it completes only the readings the dictionaries before it do not
+	// complete: a phrase.
+	CompleteLength int
 	// Timeout bounds a request (default 1 second).
 	Timeout time.Duration
 	// Client makes the requests (default http.DefaultClient).
@@ -331,9 +340,23 @@ func (d *Dictionary) convert(ctx context.Context, word, before string) ([]scored
 	return cs, nil
 }
 
-// Complete gives nothing: the server does not complete.
-func (d *Dictionary) Complete(context.Context, string) ([]engine.Entry, error) {
-	return nil, nil
+// Complete is CompleteContext with no text before.
+func (d *Dictionary) Complete(ctx context.Context, prefix string) ([]engine.Entry, error) {
+	return d.CompleteContext(ctx, prefix, "")
+}
+
+// CompleteContext gives the conversion of reading after before, as an entry
+// of reading, when it is CompleteLength kana or longer.
+func (d *Dictionary) CompleteContext(ctx context.Context, reading, before string) ([]engine.Entry, error) {
+	if d.p.CompleteLength <= 0 || utf8.RuneCountInString(reading) < d.p.CompleteLength ||
+		strings.Contains(reading, "#") {
+		return nil, nil
+	}
+	cs, err := d.convert(ctx, reading, before)
+	if len(cs) == 0 {
+		return nil, err
+	}
+	return []engine.Entry{{Word: reading, Candidates: texts(cs)}}, err
 }
 
 // isPrivate reports whether r is of the Private Use Area, where models of
@@ -378,7 +401,8 @@ func (d *Dictionary) fail() {
 }
 
 var (
-	_ engine.OkuriDictionary = (*Dictionary)(nil)
-	_ engine.SureDictionary  = (*Dictionary)(nil)
-	_ engine.RankDictionary  = (*Dictionary)(nil)
+	_ engine.OkuriDictionary  = (*Dictionary)(nil)
+	_ engine.SureDictionary   = (*Dictionary)(nil)
+	_ engine.RankDictionary   = (*Dictionary)(nil)
+	_ engine.ContextCompleter = (*Dictionary)(nil)
 )

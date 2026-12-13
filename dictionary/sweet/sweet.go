@@ -40,6 +40,8 @@ type Params struct {
 	// probabilities); an older one gives none, and its first candidate is
 	// always sure.
 	Margin *float64
+	// CompleteLength: convserver.Params.CompleteLength.
+	CompleteLength int
 	// Timeout bounds a request (default 1 second).
 	Timeout time.Duration
 	// Client makes the requests (default http.DefaultClient).
@@ -55,14 +57,15 @@ type Dictionary struct {
 // New returns the dictionary.
 func New(p Params) *Dictionary {
 	return &Dictionary{convserver.New(convserver.Params{
-		URL:           p.URL,
-		Name:          "sweet",
-		Candidates:    p.Candidates,
-		ContextLength: p.ContextLength,
-		OkuriAri:      p.OkuriAri,
-		Margin:        p.Margin,
-		Timeout:       p.Timeout,
-		Client:        p.Client,
+		URL:            p.URL,
+		Name:           "sweet",
+		Candidates:     p.Candidates,
+		ContextLength:  p.ContextLength,
+		OkuriAri:       p.OkuriAri,
+		Margin:         p.Margin,
+		CompleteLength: p.CompleteLength,
+		Timeout:        p.Timeout,
+		Client:         p.Client,
 	})}
 }
 
@@ -71,4 +74,5 @@ var (
 	_ engine.SureDictionary    = (*Dictionary)(nil)
 	_ engine.RankDictionary    = (*Dictionary)(nil)
 	_ engine.ContextDictionary = (*Dictionary)(nil)
+	_ engine.ContextCompleter  = (*Dictionary)(nil)
 )

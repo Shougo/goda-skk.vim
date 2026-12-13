@@ -39,6 +39,18 @@ type ContextDictionary interface {
 	LookupContext(ctx context.Context, typ HenkanType, word, before string) ([]string, error)
 }
 
+// ContextCompleter is a Dictionary that completes the reading typed by
+// converting it knowing the text before it (dictionary/convserver: the
+// phrase of a long reading, as soon as it is typed): CompleteContext is
+// called instead of Complete for the whole reading typed (not with romaji
+// not yet kana), with before, the text of the line before the reading
+// (Reading.Before; not the lines before it, which would ask Vim at every
+// key). Its entries are of that reading. Rerank(d) completes nothing.
+type ContextCompleter interface {
+	Dictionary
+	CompleteContext(ctx context.Context, reading, before string) ([]Entry, error)
+}
+
 // SureDictionary is a dictionary that says, with its candidates, whether it
 // is sure of the first: wrapped with Prefer, LookupSure is called instead of
 // the other lookups (okuri is the okurigana typed of a reading with
@@ -610,6 +622,12 @@ func (x *lookupScratch) unlearned(out []string) map[string]bool {
 // complete returns the entries whose reading starts with one of prefixes,
 // merged by reading, each word of a reading once as in lookup.
 func (l *library) complete(ctx context.Context, prefixes []string) []Entry {
+	return l.completeContext(ctx, prefixes, "", "")
+}
+
+// completeContext is complete, a ContextCompleter asked for reading, the
+// whole reading typed ("" for none: it is not asked), after before.
+func (l *library) completeContext(ctx context.Context, prefixes []string, reading, before string) []Entry {
 	if l.user != nil {
 		l.user.reload()
 	}
@@ -618,7 +636,18 @@ func (l *library) complete(ctx context.Context, prefixes []string) []Entry {
 	m := entryMerge{byWord: map[string]int{}, seen: map[[2]string]int{}, learned: map[[2]string]bool{}}
 	for _, d := range l.all() {
 		d, opt := unwrap(d)
-		if (opt.fallback && len(out) > 0) || skipped(d, opt) {
+		// Rerank(d) gives no candidates of its own.
+		if (opt.fallback && len(out) > 0) || skipped(d, opt) || opt.rerank {
+			continue
+		}
+		if cc, ok := d.(ContextCompleter); ok {
+			if reading != "" {
+				es, err := cc.CompleteContext(ctx, reading, before)
+				l.report(err)
+				for _, e := range es {
+					out = m.add(out, e, opt.noLearn)
+				}
+			}
 			continue
 		}
 		for _, p := range prefixes {
