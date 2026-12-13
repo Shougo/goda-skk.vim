@@ -3,6 +3,7 @@
 # dictionary, installs them with a zenz model, and starts the server as a
 # user service of systemd, or restarts it: run it again to update Sweet IME.
 #
+#	sh tools/sweet-server.sh --uninstall
 #	sh tools/sweet-server.sh [--port PORT] [--zenz MODEL] [directory]
 #
 # The sweet-ime repository is cloned into the directory, or pulled there
@@ -27,9 +28,11 @@ set -eu
 
 usage() {
 	echo "usage: $0 [--port PORT] [--zenz small|xsmall|none] [directory]" >&2
+	echo "       $0 --uninstall" >&2
 	exit 2
 }
 port=
+uninstall=
 zenz=
 while [ $# -gt 0 ]; do
 	case $1 in
@@ -49,6 +52,10 @@ while [ $# -gt 0 ]; do
 		;;
 	--zenz=*)
 		zenz=${1#--zenz=}
+		shift
+		;;
+	--uninstall)
+		uninstall=1
 		shift
 		;;
 	-*) usage ;;
@@ -72,6 +79,25 @@ src=${1:-${XDG_CACHE_HOME:-$HOME/.cache}/goda-skk/sweet-ime}
 bin=$HOME/.local/bin/sweet-server
 data=${XDG_DATA_HOME:-$HOME/.local/share}/sweet-ime
 unit=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/sweet-server.service
+
+# --uninstall: stop the service and remove the unit and the binary; the
+# source, the dictionary and the model stay.
+if [ -n "$uninstall" ]; then
+	[ -z "$port" ] && [ -z "$zenz" ] || usage
+	if command -v systemctl >/dev/null 2>&1 && [ -f "$unit" ]; then
+		systemctl --user disable -q --now sweet-server || true
+		rm -f "$unit"
+		systemctl --user daemon-reload || true
+		systemctl --user reset-failed sweet-server 2>/dev/null || true
+		echo "Stopped the user service sweet-server and removed $unit."
+	fi
+	if [ -e "$bin" ]; then
+		rm -f "$bin"
+		echo "Removed $bin."
+	fi
+	echo "Kept $src and $data (Sweet IME uses it too): remove them if you want."
+	exit 0
+fi
 
 if [ -d "$src/.git" ]; then
 	echo "Updating $src..."

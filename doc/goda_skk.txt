@@ -703,7 +703,9 @@ karukan.New({params})                                       *goda-skk-karukan*
 	sh tools/karukan-server.sh
 <
 		Run it again to update karukan: it pulls, builds, installs
-		and restarts the service.  With "--port 3001", it listens
+		and restarts the service; with "--uninstall", it stops the
+		service and removes it and karukan-server (not the source
+		or the models).  With "--port 3001", it listens
 		on that port, not 3000, where another server listens
 		(sweet-server by default): give the URL
 		"http://127.0.0.1:3001" then.  It downloads the models from
@@ -781,7 +783,11 @@ sweet.New({params})                                           *goda-skk-sweet*
 		model (the dictionary only); without it the model
 		installed is kept.  Run it again to update Sweet IME: it
 		pulls, builds, rebuilds the system dictionary only when its
-		sources changed, installs and restarts the service.  More
+		sources changed, installs and restarts the service; with
+		"--uninstall", it stops the service and removes it and
+		sweet-server (not the source, the dictionary or the model,
+		in ~/.local/share/sweet-ime where Sweet IME has its data
+		too).  More
 		(also on Windows and macOS, where the Sweet IME app has
 		sweet-server): "sweet-server" in docs/ADVANCED.md of Sweet
 		IME (in Japanese).

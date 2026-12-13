@@ -3,6 +3,7 @@
 # ~/.local/bin, and starts it as a user service of systemd, or restarts it:
 # run it again to update karukan.
 #
+#	sh tools/karukan-server.sh --uninstall
 #	sh tools/karukan-server.sh [--port PORT] [directory]
 #
 # The karukan repository is cloned into the directory, or pulled there
@@ -16,9 +17,11 @@ set -eu
 
 usage() {
 	echo "usage: $0 [--port PORT] [directory]" >&2
+	echo "       $0 --uninstall" >&2
 	exit 2
 }
 port=
+uninstall=
 while [ $# -gt 0 ]; do
 	case $1 in
 	-p | --port)
@@ -28,6 +31,10 @@ while [ $# -gt 0 ]; do
 		;;
 	--port=*)
 		port=${1#--port=}
+		shift
+		;;
+	--uninstall)
+		uninstall=1
 		shift
 		;;
 	-*) usage ;;
@@ -42,6 +49,25 @@ esac
 src=${1:-${XDG_CACHE_HOME:-$HOME/.cache}/goda-skk/karukan}
 bin=$HOME/.local/bin/karukan-server
 unit=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/karukan-server.service
+
+# --uninstall: stop the service and remove the unit and the binary; the
+# source and the models stay.
+if [ -n "$uninstall" ]; then
+	[ -z "$port" ] || usage
+	if command -v systemctl >/dev/null 2>&1 && [ -f "$unit" ]; then
+		systemctl --user disable -q --now karukan-server || true
+		rm -f "$unit"
+		systemctl --user daemon-reload || true
+		systemctl --user reset-failed karukan-server 2>/dev/null || true
+		echo "Stopped the user service karukan-server and removed $unit."
+	fi
+	if [ -e "$bin" ]; then
+		rm -f "$bin"
+		echo "Removed $bin."
+	fi
+	echo "Kept $src and the models of karukan: remove them if you want."
+	exit 0
+fi
 
 if [ -d "$src/.git" ]; then
 	echo "Updating $src..."
