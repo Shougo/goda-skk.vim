@@ -35,8 +35,10 @@ type Params struct {
 	ContextLength *int
 	// OkuriAri: convserver.Params.OkuriAri.
 	OkuriAri bool
-	// Margin: convserver.Params.Margin. sweet-server gives no scores, so
-	// its first candidate is always sure.
+	// Margin: convserver.Params.Margin. sweet-server after Sweet IME 2.2.0
+	// gives the scores of the candidates its model ranks (log
+	// probabilities); an older one gives none, and its first candidate is
+	// always sure.
 	Margin *float64
 	// Timeout bounds a request (default 1 second).
 	Timeout time.Duration

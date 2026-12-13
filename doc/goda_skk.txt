@@ -757,8 +757,12 @@ sweet.New({params})                                           *goda-skk-sweet*
 				both)
 		Candidates, ContextLength, OkuriAri, Margin, Timeout
 				as those of |goda-skk-convserver|
-				(sweet-server gives no scores: its first
-				candidate is always sure)
+				(sweet-server after Sweet IME 2.2.0 gives
+				the scores of the candidates its model
+				ranks, log probabilities as karukan's; an
+				older one gives none: its first candidate
+				is always sure, and |goda-skk-rerank| never
+				replaces a word learned)
 		On Linux, tools/sweet-server.sh of goda-skk.vim clones Sweet
 		IME (into ~/.cache/goda-skk/sweet-ime, or the directory
 		given) with the dictionary of Mozc, builds sweet-server for
@@ -836,23 +840,29 @@ engine.Rerank({dictionary}, {margin})                        *goda-skk-rerank*
 		never); the others stay in the order learned.
 		{dictionary} is an engine.RankDictionary
 		(|goda-skk-context|): |goda-skk-karukan|, best with a model
-		of zenz-v3.2 (|goda-skk-zenz|), whose scores are log
+		of zenz-v3.2 (|goda-skk-zenz|), or |goda-skk-sweet| (after
+		Sweet IME 2.2.0) with zenz-v3.1-small, whose scores are log
 		probabilities.  With OkuriAri, it orders the readings with
-		okurigana too.  With SKK-JISYO.L and zenz-v3.2-small, OkuriAri,
-		the first candidates right (ja-homophone-bench's homophones
-		in wikipedia.jsonl, after its training sentences, and
-		"こころ" of Natsume Soseki typed in order, of 1511 and
-		23076 words with two candidates or more):
-			margin		homophones	こころ
-			(not Rerank)	42.5%		87.6%
-			0		82.0%		85.7%
-			3		72.1%		88.3%
-			5		61.4%		88.9%
-			math.Inf(1)	42.5%		88.7%
-		(ordering all, learned or not: 90.3% and 86.1%).  The
-		order learned is right for most words typed again, and the
-		homophones are few in ordinary text: a margin of 3 or so
-		keeps both.
+		okurigana too.  With SKK-JISYO.L, OkuriAri, the first
+		candidates right (ja-homophone-bench's homophones in
+		wikipedia.jsonl, after its training sentences, and "こころ"
+		of Natsume Soseki typed in order, of 1511 and 23076 words
+		with two candidates or more), by karukan with
+		zenz-v3.2-small and by sweet-server with zenz-v3.1-small:
+			margin		karukan		sweet-server
+			(not Rerank)	42.5% 87.6%	42.5% 87.6%
+			0		82.0% 85.7%	82.5% 85.9%
+			3		72.1% 88.3%	73.4% 88.0%
+			5		61.4% 88.9%	61.8% 88.5%
+			math.Inf(1)	42.5% 88.7%	42.5% 88.3%
+		(homophones, then こころ; karukan ordering all, learned or
+		not: 90.3% and 86.1%).  The order learned is right for
+		most words typed again, and the homophones are few in
+		ordinary text: a margin of 3 or so keeps both.
+		sweet-server answers a word in about 10 milliseconds, and
+		karukan in about 90 (4 cores).  With zenz-v3.1-xsmall
+		(about 3 milliseconds), sweet-server needs a margin of 5
+		or more to keep こころ (87.7% at 5, 86.9% at 3).
 		Placed with |goda-skk-fallback| for the readings the
 		dictionaries do not have, one server serves both: >go
 	Dictionaries: []engine.Dictionary{
@@ -861,6 +871,15 @@ engine.Rerank({dictionary}, {margin})                        *goda-skk-rerank*
 			Model: "zenz-v3.2-small", OkuriAri: true}), 3),
 		engine.Fallback(engine.NoLearn(karukan.New(karukan.Params{
 			Model: "zenz-v3.2-small", Candidates: 10}))),
+	},
+<
+		Or sweet-server (tools/sweet-server.sh installs it with
+		zenz-v3.1-small): >go
+	Dictionaries: []engine.Dictionary{
+		engine.NewJisyo("~/.skk/SKK-JISYO.L", ""),
+		engine.Rerank(sweet.New(sweet.Params{OkuriAri: true}), 3),
+		engine.Fallback(engine.NoLearn(sweet.New(sweet.Params{
+			Candidates: 10}))),
 	},
 <
 engine.NoWait({dictionary})                                  *goda-skk-nowait*
