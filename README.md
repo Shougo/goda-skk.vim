@@ -32,9 +32,9 @@ and [goda-skk.vim](https://github.com/Shougo/shougo-s-github/blob/master/vim/rc/
 
 You need Go 1.26 or newer, Vim 9.1 or newer (with `+job +channel +popupwin`)
 or Neovim 0.11 or newer, and an SKK dictionary (SKK-JISYO.L, say). Install
-`Shougo/goda.vim` and `Shougo/goda-skk.vim` with your plugin manager, then
-create your configuration, a Go module of your own (keep it in your
-dotfiles), with its `main.go` (below):
+`Shougo/goda.vim` (0.20.0 or newer) and `Shougo/goda-skk.vim` with your plugin
+manager, then create your configuration, a Go module of your own (keep it in
+your dotfiles), with its `main.go` (below):
 
 ```sh
 mkdir -p ~/.vim/goda-skk && cd ~/.vim/goda-skk        # Neovim: ~/.config/nvim/goda-skk
@@ -70,7 +70,7 @@ tmap <C-j> <Plug>(goda-skk-enable)
 Then build it once (and after every change of the configuration):
 
 ```vim
-:call goda_skk#build()
+:call goda#rebuild('skk')
 ```
 
 In insert mode, <C-j> and type: `Kanji<Space>` gives ▼漢字, <C-j> confirms.
@@ -82,7 +82,9 @@ Everything else is in `:help goda_skk` ([doc/goda_skk.txt](doc/goda_skk.txt)).
 
 With [goda-pm.vim](https://github.com/Shougo/goda-pm.vim), the build uses
 the plugins installed (`g:goda#workspace` of goda.vim): after an update,
-build again, with no `go get -u`. To build after every update:
+it is built again, with no `go get -u`: by the installer of goda-pm-ext
+(0.2.1 or later) at once if goda-skk is loaded, or when it starts next (its
+sources are newer). No `hook_post_update` is needed:
 
 ```toml
 [[plugins]]
@@ -91,7 +93,6 @@ repo = 'Shougo/goda.vim'
 [[plugins]]
 repo = 'Shougo/goda-skk.vim'
 depends = 'goda.vim'
-hook_post_update = 'call goda_skk#build()'
 ```
 
 ## Tests

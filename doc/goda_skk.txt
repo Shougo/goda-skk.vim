@@ -36,8 +36,8 @@ pre-edit, what was confirmed, and the new pre-edit), and Vim types them.
 INSTALL                                                     *goda-skk-install*
 
 Requirements: Go 1.26 or later; Vim 9.1 or later (|+job| |+channel|
-|+popupwin|) or Neovim 0.11 or later; goda.vim; an SKK dictionary
-(SKK-JISYO.L, say).
+|+popupwin|) or Neovim 0.11 or later; goda.vim 0.20.0 or later; an SKK
+dictionary (SKK-JISYO.L, say).
 
 Install `Shougo/goda.vim` and `Shougo/goda-skk.vim` with your plugin manager,
 then make your configuration, a Go module of your own (keep it in your
@@ -69,9 +69,11 @@ updating goda-skk.vim with `go get -u`; with |g:goda#workspace|, which
 goda-pm.vim sets, the build uses the plugins installed, and no `go get -u` is
 needed): >vim
 
-	:call goda_skk#build()
+	:call goda#rebuild('skk')
 <
-With goda-pm.vim, to build after every update of the plugins:
+With goda-pm.vim, the installer (goda-pm-ext 0.2.1 or later) builds it after
+an update of the plugins if goda-skk is loaded; else it is built when it
+starts next.  No hook_post_update is needed:
 >toml
 	[[plugins]]
 	repo = 'Shougo/goda.vim'
@@ -79,7 +81,6 @@ With goda-pm.vim, to build after every update of the plugins:
 	[[plugins]]
 	repo = 'Shougo/goda-skk.vim'
 	depends = 'goda.vim'
-	hook_post_update = 'call goda_skk#build()'
 <
 The binary goes to a cache directory (|g:goda_skk#binary|), and is started
 with the first key.
@@ -177,6 +178,8 @@ method is enabled.
 FUNCTIONS                                                 *goda-skk-functions*
 
 goda_skk#build()                                            *goda_skk#build()*
+		Deprecated: |goda#rebuild()| ("skk"; goda.vim 0.20.0 or later)
+		does this.
 		Build the configuration, |g:goda_skk#config_dir|, into
 		|g:goda_skk#binary| with "go build", and stop a running binary.
 		NOTE: The binary is built by itself when it starts and there
@@ -1093,7 +1096,7 @@ goda-cmp.vim, the input method still works):
 	})
 	b.Main(p)
 <
-Build it with goda_cmp#build(), and point |g:goda_skk#binary| at its binary
+Build it with goda#rebuild('cmp'), and point |g:goda_skk#binary| at its binary
 (goda-skk.vim uses it when goda-cmp.vim has not started it yet):
 >vim
 	let g:goda_skk#binary = has('nvim')

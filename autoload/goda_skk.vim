@@ -22,17 +22,22 @@ let g:goda_skk#state = #{phase: '', henkanFeed: ''}
 " ---------------------------------------------------------------------------
 " The binary
 
-" (The binary has no "status" to ask.)
-let s:goda = goda#configured#new('skk', extend(#{status: v:false}, s:version))
-
 " Build the configuration (a Go module in g:goda_skk#config_dir) into
 " g:goda_skk#binary with goda#build(): with the plugins installed
 " (g:goda#workspace). Needs Go. A running binary is stopped, to be started
-" again with the next key.
-function! goda_skk#build() abort
+" again with the next key. goda#rebuild('skk') calls it.
+function! s:rebuild() abort
   call goda_skk#disable()
   call s:goda.build()
-  call s:goda.register()
+endfunction
+
+" (The binary has no "status" to ask.)
+let s:goda = goda#configured#new('skk',
+      \ extend(#{status: v:false, rebuild: function('s:rebuild')}, s:version))
+
+" Deprecated: goda#rebuild('skk') (goda.vim 0.20.0 or later) builds it.
+function! goda_skk#build() abort
+  call goda#rebuild('skk')
 endfunction
 
 call s:goda.register()
