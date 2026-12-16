@@ -15,8 +15,8 @@
 //
 //	p, err := engine.New(engine.Config{...})
 //	b := cmp.New()
-//	b.AddSource(skk.New(p))
-//	b.AddSource(skkokuri.New(p))
+//	b.AddSource(skk.New(p, skk.Params{}))
+//	b.AddSource(skkokuri.New(p, skkokuri.Params{}))
 //	...
 //	b.Main(p) // goda-cmp.vim and the input method, in one binary
 //
@@ -66,8 +66,9 @@ type source struct {
 	params Params
 }
 
-// New returns the source, named "skk", of the input method p.
-func New(p *engine.Plugin) cmp.Source { return source{p: p} }
+// New returns the source, named "skk", of the input method p with params,
+// those of the binary: the source params of the options go over them.
+func New(p *engine.Plugin, params Params) cmp.Source { return source{p: p, params: params} }
 
 func (source) Name() string { return "skk" }
 

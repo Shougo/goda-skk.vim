@@ -27,8 +27,8 @@ func main() {
 	}
 	b := cmp.New()
 	b.AddUI(native.New())
-	b.AddSource(skk.New(p))
-	b.AddSource(skkokuri.New(p))
+	b.AddSource(skk.New(p, skk.Params{}))
+	b.AddSource(skkokuri.New(p, skkokuri.Params{}))
 	b.PatchGlobal(cmp.Config{
 		UI:      "native",
 		Sources: []string{"skk", "skkokuri"},

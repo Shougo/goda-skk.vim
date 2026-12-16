@@ -13,7 +13,7 @@ import (
 
 func TestSource(t *testing.T) {
 	e := sourcetest.New(t)
-	s := New(e.P)
+	s := New(e.P, Params{})
 	if s.Name() != "skk" {
 		t.Errorf("name: %s", s.Name())
 	}
@@ -56,7 +56,7 @@ func TestSource(t *testing.T) {
 
 func TestShowReading(t *testing.T) {
 	e := sourcetest.New(t)
-	s := New(e.P)
+	s := New(e.P, Params{})
 	e.Type("Kan")
 	// Not by default: the menu is the mark of the source.
 	if got := sourcetest.Menus(e.Gather(s)); !slices.Equal(got, []string{"", "", ""}) {
@@ -78,7 +78,7 @@ func TestShowReading(t *testing.T) {
 
 func TestOkuri(t *testing.T) {
 	e := sourcetest.New(t)
-	s := e.WithParams(New(e.P), cmp.Params{"okuri": true, "showReading": true})
+	s := e.WithParams(New(e.P, Params{}), cmp.Params{"okuri": true, "showReading": true})
 	e.Type("Okuri")
 	g := e.Gather(s)
 	if got := sourcetest.Words(g); !slices.Equal(got, []string{"送り", "贈り"}) {
@@ -110,7 +110,7 @@ func TestOrderMark(t *testing.T) {
 			`{"type":"okuriari","reading":"おくr","word":"贈","order":"pin"}`+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := e.WithParams(New(e.P), cmp.Params{"okuri": true})
+	s := e.WithParams(New(e.P, Params{}), cmp.Params{"okuri": true})
 	e.Type("Kan")
 	g := e.Gather(s)
 	var got []string
@@ -137,7 +137,7 @@ func TestSelect(t *testing.T) {
 	e := sourcetest.NewWithKeymaps(t, map[string]map[string]string{
 		"input": {"<c-p>": "pin", "<c-d>": "demote"},
 	})
-	s := e.WithParams(New(e.P), cmp.Params{"okuri": true})
+	s := New(e.P, Params{Okuri: true})
 	e.Type("Kan")
 	g := e.Gather(s)
 	e.Select(s, g, slices.Index(sourcetest.Words(g), "感じ"))
@@ -166,5 +166,16 @@ func TestSelect(t *testing.T) {
 	}
 	if got := sourcetest.Words(g); len(got) == 0 || got[len(got)-1] != "送り" {
 		t.Errorf("items after demote: %q", got)
+	}
+}
+
+// The params of New, under the source params.
+func TestNewParams(t *testing.T) {
+	v, err := New(nil, Params{ShowReading: true}).(source).WithParams(cmp.Params{"okuri": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := v.(source).params; !p.ShowReading || !p.Okuri {
+		t.Errorf("params %+v", p)
 	}
 }

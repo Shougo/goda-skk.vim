@@ -35,8 +35,9 @@ type source struct {
 	params Params
 }
 
-// New returns the source, named "skkokuri", of the input method p.
-func New(p *engine.Plugin) cmp.Source { return source{p: p} }
+// New returns the source, named "skkokuri", of the input method p with params,
+// those of the binary: the source params of the options go over them.
+func New(p *engine.Plugin, params Params) cmp.Source { return source{p: p, params: params} }
 
 func (source) Name() string { return "skkokuri" }
 

@@ -13,7 +13,7 @@ import (
 
 func TestSource(t *testing.T) {
 	e := sourcetest.New(t)
-	s := New(e.P)
+	s := New(e.P, Params{})
 	if s.Name() != "skkokuri" {
 		t.Errorf("name: %s", s.Name())
 	}
@@ -41,7 +41,7 @@ func TestSource(t *testing.T) {
 
 func TestShowReading(t *testing.T) {
 	e := sourcetest.New(t)
-	s := New(e.P)
+	s := New(e.P, Params{})
 	e.Type("Okuri")
 	if got := sourcetest.Menus(e.Gather(s)); !slices.Equal(got, []string{"", ""}) {
 		t.Errorf("menus by default: %q", got)
@@ -62,7 +62,7 @@ func TestOrderMark(t *testing.T) {
 	}
 	e.Type("Okuri")
 	var got []string
-	for _, it := range e.Gather(New(e.P)).Items {
+	for _, it := range e.Gather(New(e.P, Params{})).Items {
 		got = append(got, it.Word+"|"+it.Abbr)
 	}
 	if want := []string{"贈り|★贈り", "送り|"}; !slices.Equal(got, want) {
@@ -73,7 +73,7 @@ func TestOrderMark(t *testing.T) {
 // The key function pin acts on the item selected.
 func TestSelect(t *testing.T) {
 	e := sourcetest.NewWithKeymaps(t, map[string]map[string]string{"input": {"<c-p>": "pin"}})
-	s := New(e.P)
+	s := New(e.P, Params{})
 	e.Type("Okuri")
 	g := e.Gather(s)
 	e.Select(s, g, slices.Index(sourcetest.Words(g), "贈り"))

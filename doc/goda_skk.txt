@@ -1071,8 +1071,8 @@ goda-cmp.vim, the input method still works):
 	}
 	b := cmp.New()
 	b.AddUI(pum.New())
-	b.AddSource(skk.New(p))
-	b.AddSource(skkokuri.New(p))
+	b.AddSource(skk.New(p, skk.Params{}))
+	b.AddSource(skkokuri.New(p, skkokuri.Params{}))
 	b.PatchGlobal(cmp.Config{
 		UI:      "pum",
 		Sources: []string{"around"},
@@ -1114,7 +1114,8 @@ Use the sources while the input method is enabled:
 With the UI "pum", tell the input method about pum.vim
 (|g:goda_skk#completion_backend|).
 
-The parameters of the sources (sourceParams):
+The parameters of the sources (sourceParams; in Go, the Params of New,
+which the sourceParams go over: skk.New(p, skk.Params{ShowReading: true})):
 
 showReading	Put the reading of each candidate in the menu of its item,
 		instead of the mark of the source (false): "あたりまえ" for
