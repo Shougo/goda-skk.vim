@@ -59,6 +59,10 @@ type Context struct {
 	inHenkanFirst bool
 	// inKanaInput: kanaInput types a key again.
 	inKanaInput bool
+	// typoLast is the last conversion, typoRetry a fix of it typed again
+	// (Config.TypoFile).
+	typoLast  *typoAttempt
+	typoRetry *typoRetry
 
 	// What the handling of keys asks the editor for, besides the keys to
 	// feed.

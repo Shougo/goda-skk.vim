@@ -216,6 +216,8 @@ type library struct {
 	order *candidateOrder
 	// study: the candidates learned with the words before (Config.StudyFile).
 	study *candidateStudy
+	// typoFixes: the typos fixed by typing again (Config.TypoFile).
+	typoFixes *typoFixes
 	// tracing: lookupOkuri keeps trace, what it found (Config.ConvertLog).
 	tracing bool
 	trace   *lookupTrace

@@ -17,6 +17,8 @@ const typoJisyo = `;; okuri-ari entries.
 えいが /映画/
 しょうりゅうけん /昇竜拳/
 かった /勝った/
+いっすん /一寸/
+いっしゅん /一瞬/
 `
 
 func newTypoSim(t *testing.T, on bool) *sim {
@@ -184,5 +186,74 @@ func TestTypoCorrection(t *testing.T) {
 	s.typ("Denhsa ")
 	if registered == "" {
 		t.Errorf("off: %q", s.preedit())
+	}
+}
+
+func TestTypoFix(t *testing.T) {
+	s := newTypoSim(t, true)
+	conv := func(keys, want string) {
+		t.Helper()
+		s.typ(keys)
+		if got := s.preedit(); got != want {
+			t.Errorf("%q: %q", keys, got)
+		}
+	}
+	// Not learned: the first conversion confirmed, or the second too far.
+	conv("Issunn ", "▼一寸")
+	s.typ("<c-j>")
+	conv("Issyunn ", "▼一瞬")
+	s.typ("<c-j>")
+	conv("Issunn ", "▼一寸")
+	s.typ("<c-g>")
+	conv("Kaisya ", "▼会社")
+	s.typ("<c-j>")
+	conv("Issunn ", "▼一寸")
+	s.typ("<c-j>")
+
+	// Given up, typed again and confirmed: learned, second.
+	conv("Issunn ", "▼一寸")
+	s.typ("<c-g>")
+	conv("Issyunn ", "▼一瞬")
+	s.typ("<c-j>")
+	conv("Issunn ", "▼一寸")
+	conv(" ", "▼一瞬")
+	if !slices.Equal(s.res.Popup, []string{"→いっしゅん"}) {
+		t.Errorf("popup %q", s.res.Popup)
+	}
+	s.typ("<c-j>")
+	if cs, _ := s.p.c.lib.user.Lookup(context.Background(), OkuriNasi, "いっすん"); slices.Contains(cs, "一瞬") {
+		t.Errorf("learned for the reading typed: %q", cs)
+	}
+	// Back to the reading, a fix typed again counts too: chosen 3 times,
+	// first.
+	conv("Issunn x", "▽いっすん")
+	s.typ("<c-g>")
+	conv("Issyunn ", "▼一瞬")
+	s.typ("<c-j>")
+	conv("Issunn ", "▼一瞬")
+	// The reading itself confirmed: the count halved, second again.
+	conv(" ", "▼一寸")
+	s.typ("<c-j>")
+	conv("Issunn ", "▼一寸")
+	conv(" ", "▼一瞬")
+	s.typ("<c-g>")
+	b, err := os.ReadFile(s.p.cfg.TypoFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "{\"typed\":\"いっすん\",\"fix\":\"いっしゅん\",\"word\":\"一瞬\",\"count\":1}\n"; string(b) != want {
+		t.Errorf("file %q", b)
+	}
+	// Again: forgotten.
+	conv("Issunn ", "▼一寸")
+	s.typ("<c-j>")
+	if _, ok := s.p.c.lib.typoFixes.find("いっすん"); ok {
+		t.Error("not forgotten")
+	}
+
+	// Without a file, nothing is learned.
+	s = newSim(t, Config{TypoCorrection: new(true), TypoFile: "-"})
+	if s.p.c.lib.typoFixes != nil {
+		t.Error("a file of fixes")
 	}
 }

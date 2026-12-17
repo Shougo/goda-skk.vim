@@ -540,6 +540,22 @@ TypoCorrection		Correct a typo of a reading without okurigana that
 			those found.  The edits follow the typo corrector of
 			Mozlumi.
 
+TypoFile		With TypoCorrection, a file of JSON Lines that keeps
+			the typos fixed by typing again (default:
+			UserDictionary with ".typo"; "-" for none).  A
+			conversion given up (<C-g>, or back to the reading
+			with "x"), then a reading a key or two off converted
+			and confirmed, learns the word confirmed for the
+			reading typed first: "issunn" (一寸) given up, then
+			"issyunn" confirmed as 一瞬, learns 一瞬 for いっすん.
+			That reading converted again gets the word second
+			("→いっしゅん" in the popup), and first once it was
+			chosen 3 times, so that a typo you keep making is
+			converted right even if you do not look.  A
+			candidate of the reading itself confirmed instead
+			halves the count, and at 0 the fix is forgotten.
+			The file keeps the readings, not the keys typed.
+
 The fields that default to true, TypoCorrection, the markers and
 ShowCandidatesCount are pointers: `ImmediatelyCancel: new(false)`,
 `TypoCorrection: new(true)`, `MarkerHenkan: new("")`,

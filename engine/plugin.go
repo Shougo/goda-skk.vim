@@ -70,6 +70,10 @@ func New(cfg Config) (*Plugin, error) {
 		lib.order = newCandidateOrder(cfg.OrderFile)
 		lib.order.logf = log.Printf
 	}
+	if *cfg.TypoCorrection && cfg.TypoFile != "" && cfg.TypoFile != "-" {
+		lib.typoFixes = newTypoFixes(cfg.TypoFile)
+		lib.typoFixes.logf = log.Printf
+	}
 	if cfg.StudyFile != "" && cfg.StudyFile != "-" {
 		lib.study = newCandidateStudy(cfg.StudyFile)
 		lib.study.logf = log.Printf

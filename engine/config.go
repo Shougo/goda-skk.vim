@@ -100,6 +100,15 @@ type Config struct {
 	// ("でんさ" typed "denhsa" gets 電車 of でんしゃ), before the
 	// registration (default false).
 	TypoCorrection *bool
+	// TypoFile keeps the typos fixed by typing again, with
+	// TypoCorrection, in JSON Lines (default: UserDictionary with ".typo";
+	// "-" for none): a conversion given up (<C-g>, or back to the
+	// reading), then a reading a key or two off converted and confirmed,
+	// learns the word confirmed for the reading typed first. That reading
+	// typed again gets it second, and first once it was chosen 3 times;
+	// a candidate of the reading itself confirmed instead halves the
+	// count, and at 0 the fix is forgotten.
+	TypoFile string
 }
 
 // Defaults is the default configuration.
@@ -138,6 +147,9 @@ func (c *Config) fillDefaults() {
 	}
 	if c.OrderFile == "" && c.UserDictionary != "-" {
 		c.OrderFile = c.UserDictionary + ".order"
+	}
+	if c.TypoFile == "" && c.UserDictionary != "-" {
+		c.TypoFile = c.UserDictionary + ".typo"
 	}
 	if c.MarkerHenkan == nil {
 		c.MarkerHenkan = new(*Defaults.MarkerHenkan)

@@ -312,11 +312,15 @@ func henkanFirst(c *Context, key string) {
 			s.affix = affixSuffix
 		}
 	}
+	c.startTypoAttempt()
 	c.lib.trace = nil
 	s.candidates = c.lib.lookupOkuri(c.ctx, s.mode.henkanType(), s.word, s.okuri(), c.before)
 	s.trace, c.lib.trace = c.lib.trace, nil
-	if len(s.candidates) == 0 && *c.cfg.TypoCorrection {
-		typoCandidates(c)
+	if *c.cfg.TypoCorrection {
+		c.typoFixCandidate()
+		if len(s.candidates) == 0 {
+			typoCandidates(c)
+		}
 	}
 	henkanForward(c, "")
 }
@@ -395,6 +399,7 @@ func henkanBackward(c *Context, _ string) {
 		s.index--
 	}
 	if s.index < 0 {
+		c.giveUpTypoAttempt()
 		s.kind = stateInput
 		return
 	}
@@ -502,6 +507,9 @@ func kakutei(c *Context) {
 		if cand != "" {
 			c.logConversion("confirm", s)
 			word := s.candidateReading(s.index)
+			if s.mode == modeOkuriNasi {
+				c.confirmTypoFix(word, cand)
+			}
 			c.lib.learn(s.mode.henkanType(), word, s.okuri(), cand)
 			c.lib.learnStudy(c.before, s.mode.henkanType(), word, cand)
 			c.lastCandidate = candidateRef{s.mode.henkanType(), word, cand}
@@ -548,6 +556,7 @@ func cancel(c *Context, _ string) {
 	s := &c.state
 	if s.kind == stateHenkan {
 		c.logConversion("cancel", s)
+		c.giveUpTypoAttempt()
 	}
 	if s.kind == stateInput && s.mode == modeDirect && c.vimMode == "c" {
 		c.kakutei("\x03")
