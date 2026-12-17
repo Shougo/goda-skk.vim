@@ -136,8 +136,10 @@ func genOrderStep(words []string) pbt.Gen[orderStep] {
 	})
 }
 
-// The candidates ordered are those given, in another order; and a toggle
-// done twice leaves them as they were.
+// The candidates ordered are those given, in another order. A toggle of a
+// word with no order, done twice, leaves them as they were; one of a word
+// with the same order takes it back; and one of a word with the other
+// order gives it this one, the latest (first if pinned, last if demoted).
 func TestPBTOrderApply(tt *testing.T) {
 	words := []string{"愛", "藍", "相", "合"}
 	cand := pbt.Map(pbt.SliceOfN(pbt.IntRange(0, len(words)-1), 2, 2), func(n []int) string {
@@ -161,11 +163,36 @@ func TestPBTOrderApply(tt *testing.T) {
 		if !slices.Equal(a, b) {
 			t.Fatalf("apply(%q) = %q, not a permutation", cands, got)
 		}
-		s := genOrderStep(words).Draw(t, "twice")
-		o.toggle(s.typ, reading, s.word, s.order)
-		o.toggle(s.typ, reading, s.word, s.order)
-		if again := o.apply(OkuriNasi, reading, cands); !slices.Equal(again, got) {
-			t.Fatalf("apply(%q) = %q after toggling %v twice, was %q", cands, again, s, got)
+		s := genOrderStep(words).Draw(t, "toggle")
+		was := o.orderOf(s.typ, reading, s.word)
+		now := o.toggle(s.typ, reading, s.word, s.order)
+		switch is := o.orderOf(s.typ, reading, s.word); {
+		case was == s.order:
+			if now || is != "" {
+				t.Fatalf("toggle %v of a word %s = %v, now %q; want false, \"\"", s, was, now, is)
+			}
+		case !now || is != s.order:
+			t.Fatalf("toggle %v of a word %q = %v, now %q; want true, %q", s, was, now, is, s.order)
+		case was == "":
+			o.toggle(s.typ, reading, s.word, s.order)
+			if again := o.apply(OkuriNasi, reading, cands); !slices.Equal(again, got) {
+				t.Fatalf("apply(%q) = %q after toggling %v twice, was %q", cands, again, s, got)
+			}
+		case s.typ == OkuriNasi:
+			ordered := o.apply(OkuriNasi, reading, cands)
+			k := 0
+			for _, c := range cands {
+				if candidateWord(c) == s.word {
+					k++
+				}
+			}
+			edge := ordered[:k]
+			if s.order == orderDemote {
+				edge = ordered[len(ordered)-k:]
+			}
+			if slices.ContainsFunc(edge, func(c string) bool { return candidateWord(c) != s.word }) {
+				t.Fatalf("apply(%q) = %q after toggling %v of a word %q", cands, ordered, s, was)
+			}
 		}
 	}, pbt.Checks(3000))
 }
