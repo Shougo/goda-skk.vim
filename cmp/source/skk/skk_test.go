@@ -179,3 +179,50 @@ func TestNewParams(t *testing.T) {
 		t.Errorf("params %+v", p)
 	}
 }
+
+func TestTypo(t *testing.T) {
+	e := sourcetest.New(t)
+	s := e.WithParams(New(e.P, Params{}), cmp.Params{"typo": true})
+	// "kanji" with a neighbor key: no reading starts with かんき.
+	e.Line = "x"
+	e.Type("Kanki")
+	g := e.Gather(s)
+	if got, menus := sourcetest.Words(g), sourcetest.Menus(g); !slices.Equal(got, []string{"漢字", "感じ", "かんじ"}) ||
+		!slices.Equal(menus, []string{"→かんじ", "→かんじ", "→かんじ"}) {
+		t.Errorf("gather: %v %q", got, menus)
+	}
+	// The reading in hiragana is not learned; a candidate is, for the
+	// reading corrected.
+	e.Accept(s, g.Items[2], "xかんじ")
+	e.Type("Kan")
+	if got := sourcetest.Words(e.Gather(s)); !slices.Equal(got, []string{"考え", "漢字", "感じ"}) {
+		t.Errorf("after the reading: %v", got)
+	}
+	e.Key("cancel")
+	e.Line = "x"
+	e.Type("Kanki")
+	e.Accept(s, e.Gather(s).Items[1], "x感じ")
+	e.Type("Kan")
+	if got := sourcetest.Words(e.Gather(s)); got[0] != "感じ" {
+		t.Errorf("learned: %v", got)
+	}
+	e.Key("cancel")
+
+	// Not while a reading starts with it, nor with romaji not yet kana,
+	// nor without the parameter.
+	for _, keys := range []string{"Kanga", "Kank"} {
+		e.Line = "x"
+		e.Type(keys)
+		for _, it := range e.Gather(s).Items {
+			if it.Menu != "" {
+				t.Errorf("%s: %+v", keys, it)
+			}
+		}
+		e.Key("cancel")
+	}
+	e.Line = "x"
+	e.Type("Kanki")
+	if got := sourcetest.Words(e.Gather(New(e.P, Params{}))); len(got) != 0 {
+		t.Errorf("without typo: %v", got)
+	}
+}

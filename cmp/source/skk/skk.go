@@ -59,6 +59,13 @@ type Params struct {
 	// ShowReading, the reading of those is split as SKK writes it
 	// ("おく*り" for 送り).
 	Okuri bool `json:"okuri"`
+	// Typo puts, after the others, the candidates of the readings that
+	// the keys typed may have been meant for, a key off, and each reading
+	// in hiragana, when no reading of a dictionary file or of the user
+	// dictionary starts with the reading typed (see
+	// engine.Plugin.CompleteTypo): their menu is the reading corrected
+	// ("→でんしゃ" for "でんさ" typed "denhsa").
+	Typo bool `json:"typo"`
 }
 
 type source struct {
@@ -109,10 +116,17 @@ func (s source) Gather(ctx context.Context, _ sdk.Host, c *cmp.Context) (cmp.Gat
 			cs = append(cs, engine.OkuriCompletion{Reading: co.Reading, Candidate: co.Candidate})
 		}
 	}
+	// typo: from this index, the candidates of a typo corrected.
+	typo := len(cs)
+	if s.params.Typo {
+		for _, co := range s.p.CompleteTypo(ctx, r) {
+			cs = append(cs, engine.OkuriCompletion{Reading: co.Reading, Candidate: co.Candidate, Order: co.Order})
+		}
+	}
 	// seen: the words put, which the others do not repeat (当たり of あたり,
 	// and of あたr with り).
 	seen := map[string]bool{}
-	for _, co := range cs {
+	for i, co := range cs {
 		word, note := engine.CandidateWord(co.Candidate)
 		if word == "" {
 			continue
@@ -140,7 +154,10 @@ func (s source) Gather(ctx context.Context, _ sdk.Host, c *cmp.Context) (cmp.Gat
 		if m := engine.OrderMark(co.Order); m != "" {
 			it.Abbr = m + word
 		}
-		if s.params.ShowReading {
+		switch {
+		case i >= typo:
+			it.Menu = "→" + co.Reading
+		case s.params.ShowReading:
 			it.Menu = co.SplitReading()
 		}
 		g.Items = append(g.Items, it)

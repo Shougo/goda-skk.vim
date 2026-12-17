@@ -1172,6 +1172,20 @@ okuri		Of "skk": put the candidates with okurigana too, those of
 	autocmd User goda-skk-disable-post
 	      \   call goda_cmp#set_buffer(get(b:, 'prev_config', {}))
 <
+typo		Of "skk": when no reading of a dictionary file or of the
+		user dictionary starts with the reading typed, put after
+		the others the candidates of the readings its keys may
+		have been meant for, a key off (as TypoCorrection,
+		|goda-skk-config|, whatever it is), and each reading in
+		hiragana, the most plausible reading first (false).  Their
+		menu is the reading corrected: ▽かんき typed "kanki": 漢字,
+		感じ and かんじ, with "→かんじ".  The reading in hiragana
+		is not learned.  Not with romaji not yet kana (▽かんk).
+>vim
+	call goda_cmp#patch_global(#{sourceParams: #{
+	      \   skk: #{typo: v:true},
+	      \ }})
+<
 
 The author's configuration of goda-cmp.vim completes with them:
 https://github.com/Shougo/shougo-s-github/blob/master/vim/rc/goda-cmp/main.go

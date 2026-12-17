@@ -416,6 +416,41 @@ func (l *library) hasLocalReading(ctx context.Context, reading string) bool {
 	return false
 }
 
+// prefixDictionary is a dictionary that tells whether a reading without
+// okurigana starts with a prefix (the dictionary files and the user
+// dictionary).
+type prefixDictionary interface {
+	hasPrefix(ctx context.Context, prefix string) bool
+}
+
+func (d *Jisyo) hasPrefix(ctx context.Context, prefix string) bool {
+	j, err := d.contents(ctx)
+	return err == nil && j.hasPrefix(prefix)
+}
+
+func (u *UserDictionary) hasPrefix(_ context.Context, prefix string) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.j.hasPrefix(prefix)
+}
+
+func (j *jisyo) hasPrefix(prefix string) bool {
+	i, _ := slices.BinarySearch(j.words, prefix)
+	return i < len(j.words) && strings.HasPrefix(j.words[i], prefix)
+}
+
+// hasLocalPrefix reports whether a reading without okurigana of a
+// dictionary file or of the user dictionary starts with prefix.
+func (l *library) hasLocalPrefix(ctx context.Context, prefix string) bool {
+	for _, d := range l.all() {
+		inner, opt := unwrap(d)
+		if pd, ok := inner.(prefixDictionary); ok && !skipped(inner, opt) && pd.hasPrefix(ctx, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 // rawRomaji is the keys typed for the reading of s without okurigana: those
 // recorded, or, when they do not type it (a character deleted, a feed
 // dropped before the reading started), keys that type it.

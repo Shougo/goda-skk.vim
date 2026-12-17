@@ -25,6 +25,9 @@ type Reading struct {
 	// ContextCompleter: the completion source sets it (Plugin.Reading
 	// does not).
 	Before string
+	// Raw is the keys typed for the reading, for CompleteTypo ("" when
+	// they are not known).
+	Raw string
 }
 
 // Completion is a candidate of a reading that starts with the one typed.
@@ -48,7 +51,29 @@ func (p *Plugin) Reading() (Reading, bool) {
 	if s.kind != stateInput || s.mode != modeOkuriNasi || c.disable || c.registering() {
 		return Reading{}, false
 	}
-	return Reading{PreEdit: c.pre.current, Kana: s.henkanFeed, Feed: s.feed, VimMode: c.vimMode}, true
+	raw, _ := s.rawRomaji()
+	return Reading{PreEdit: c.pre.current, Kana: s.henkanFeed, Feed: s.feed, VimMode: c.vimMode, Raw: raw}, true
+}
+
+// CompleteTypo returns, for a reading typed that no reading of a dictionary
+// file or of the user dictionary starts with, the candidates of the
+// readings its keys may have been meant for (those of
+// Config.TypoCorrection, whatever it is), the most plausible reading
+// first: its candidates, and the reading itself in hiragana last
+// (CompleteDone does not learn it). Not with romaji not yet kana.
+func (p *Plugin) CompleteTypo(ctx context.Context, r Reading) []Completion {
+	if r.Feed != "" || r.Raw == "" || p.lib.hasLocalPrefix(ctx, r.Kana) {
+		return nil
+	}
+	order := p.lib.order.orders()
+	var out []Completion
+	for _, t := range p.lib.typoReadings(ctx, p.cfg.KanaTable, r.Raw, r.Kana, typoMaxReadings, false) {
+		for _, c := range p.lib.lookup(ctx, OkuriNasi, t.reading, nil) {
+			out = append(out, Completion{t.reading, c, order(OkuriNasi, t.reading, candidateWord(c))})
+		}
+		out = append(out, Completion{Reading: t.reading, Candidate: t.reading})
+	}
+	return out
 }
 
 // Complete returns the candidates of the readings that start with r (and go
@@ -324,7 +349,10 @@ func (p *Plugin) CompleteDone(ctx context.Context, h sdk.Host, typ HenkanType, w
 	if typ == OkuriAri {
 		okuri = strings.TrimPrefix(inserted, candidateText(candidate, affixNone))
 	}
-	p.lib.learn(typ, word, okuri, candidate)
+	// The reading itself (CompleteTypo) is not learned.
+	if candidate != word {
+		p.lib.learn(typ, word, okuri, candidate)
+	}
 	p.mu.Lock()
 	c := p.c
 	c.selectedCompletion = candidateRef{}
