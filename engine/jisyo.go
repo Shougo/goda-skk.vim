@@ -578,21 +578,27 @@ func octal(s string) int {
 }
 
 // encodeConcat is s written as (concat "...") when it has to be: with "/"
-// or ";" (which separate the candidates and their annotations), or looking
-// like one.
+// or ";" (which separate the candidates and their annotations), a newline
+// (which ends the line of the entry), or looking like one.
 func encodeConcat(s string) string {
-	if !strings.ContainsAny(s, "/;") && !strings.HasPrefix(s, concatPrefix) {
+	if !strings.ContainsAny(s, unsafeInEntry) && !strings.HasPrefix(s, concatPrefix) {
 		return s
 	}
-	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "/", `\057`, ";", `\073`)
-	return concatPrefix + r.Replace(s) + `")`
+	return concatPrefix + concatEscaper.Replace(s) + `")`
 }
+
+// unsafeInEntry is the characters a word or an annotation cannot have as
+// they are in the line of an entry.
+const unsafeInEntry = "/;\n\r"
+
+var concatEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`, "/", `\057`, ";", `\073`,
+	"\n", `\n`, "\r", `\015`)
 
 // normalizeCandidate is a candidate as a dictionary writes it: its word and
 // annotation with "/" in (concat "..."). (An okuri block of a user
 // dictionary, "[る/走/]", is as it is.)
 func normalizeCandidate(c string) string {
-	if strings.HasPrefix(c, "[") && strings.HasSuffix(c, "]") {
+	if isBlock(c) {
 		return c
 	}
 	word, note, ok := strings.Cut(c, ";")
@@ -625,9 +631,22 @@ func annotated(kept, other string) string {
 
 // encodeField is a word or an annotation as a dictionary writes it.
 func encodeField(s string) string {
-	if strings.HasPrefix(s, concatPrefix) && decodeConcat(s) != s {
-		// Written so already.
-		return s
+	if strings.HasPrefix(s, concatPrefix) {
+		if d := decodeConcat(s); d != s {
+			if !strings.ContainsAny(s, unsafeInEntry) {
+				// Written so already.
+				return s
+			}
+			// Written so, but with a "/" (say) left as it is.
+			return encodeConcat(d)
+		}
 	}
 	return encodeConcat(s)
+}
+
+// isBlock reports whether c is an okuri block as formatBlock writes it,
+// "[る/走/]": a word such as "[a/b]" is not one.
+func isBlock(c string) bool {
+	o, cs, ok := parseBlock(c)
+	return ok && formatBlock(o, cs) == c
 }

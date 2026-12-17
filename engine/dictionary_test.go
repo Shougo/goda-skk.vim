@@ -114,3 +114,22 @@ func TestLearnedWithoutAnnotation(t *testing.T) {
 		t.Errorf("user dictionary:\n%s", b)
 	}
 }
+
+func TestRegisterNewline(t *testing.T) {
+	// A word with a newline (a register pasted) is written (concat "..."):
+	// the line of its entry is not cut.
+	path := filepath.Join(t.TempDir(), "jisyo")
+	u := NewUserDictionary(path)
+	u.Register(OkuriNasi, "かいぎょう", normalizeCandidate("a\nb;x\r"))
+	b, _ := os.ReadFile(path)
+	if want := `かいぎょう /(concat "a\nb");(concat "x\015")/` + "\n"; !strings.Contains(string(b), want) {
+		t.Errorf("user dictionary:\n%s", b)
+	}
+	got, _ := NewUserDictionary(path).Lookup(context.Background(), OkuriNasi, "かいぎょう")
+	if len(got) != 1 {
+		t.Fatalf("read again: %q", got)
+	}
+	if w, n := CandidateWord(got[0]); w != "a\nb" || n != "x\r" {
+		t.Errorf("read again: %q, %q", w, n)
+	}
+}

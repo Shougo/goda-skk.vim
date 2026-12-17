@@ -3,6 +3,7 @@ package engine
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"unicode"
 
@@ -63,7 +64,8 @@ func TestPBTBlockRoundTrip(t *testing.T) {
 		raw := pbt.SliceOfN(dictText(), 1, 4).Draw(t, "candidates")
 		var cs []string
 		for _, c := range raw {
-			if n := normalizeCandidate(c); n != "" {
+			// An okuri block is no candidate of another.
+			if n := normalizeCandidate(c); n != "" && !isBlock(n) {
 				cs = append(cs, n)
 			}
 		}
@@ -74,6 +76,28 @@ func TestPBTBlockRoundTrip(t *testing.T) {
 		gotO, gotCs, ok := parseBlock(block)
 		if !ok || gotO != o || !slices.Equal(gotCs, cs) {
 			t.Fatalf("parseBlock(%q) = %q, %q, %v; want %q, %q, true", block, gotO, gotCs, ok, o, cs)
+		}
+	}, pbt.Checks(3000))
+}
+
+// A candidate as a dictionary writes it has no "/" or newline (which
+// would cut its entry), and means what it did.
+func TestPBTNormalizeCandidate(t *testing.T) {
+	pbt.Check(t, func(t *pbt.T) {
+		c := dictText().Draw(t, "c")
+		if pbt.Bool().Draw(t, "annotated") {
+			c += ";" + dictText().Draw(t, "note")
+		}
+		n := normalizeCandidate(c)
+		if isBlock(n) {
+			return
+		}
+		if strings.ContainsAny(n, "/\n\r") {
+			t.Fatalf("normalizeCandidate(%q) = %q", c, n)
+		}
+		w, note := CandidateWord(c)
+		if gw, gnote := CandidateWord(n); gw != w || gnote != note {
+			t.Fatalf("CandidateWord(normalizeCandidate(%q)) = %q, %q; want %q, %q (normalized %q)", c, gw, gnote, w, note, n)
 		}
 	}, pbt.Checks(3000))
 }
