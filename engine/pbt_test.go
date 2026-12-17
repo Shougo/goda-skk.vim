@@ -1,0 +1,147 @@
+package engine
+
+import (
+	"path/filepath"
+	"slices"
+	"testing"
+	"unicode"
+
+	"go.ymotongpoo.com/pbt"
+)
+
+// hiragana is the hiragana of a reading: ぁ to ゖ, ゝ, ゞ and ー.
+var hiragana = &unicode.RangeTable{R16: []unicode.Range16{
+	{Lo: 0x3041, Hi: 0x3096, Stride: 1},
+	{Lo: 0x309d, Hi: 0x309e, Stride: 1},
+	{Lo: 0x30fc, Hi: 0x30fc, Stride: 1},
+}}
+
+// dictRunes is the characters of a dictionary: those a dictionary escapes
+// ("/", ";", "\", "\"", the newline and the tab), the digits that may
+// follow an octal escape, the brackets of an okuri block, the parentheses
+// of (concat), and Japanese and the rest of Unicode.
+func dictRunes() pbt.Gen[rune] {
+	return pbt.Frequency(
+		pbt.W(4, pbt.SampledFrom([]rune(`/;\"`+"\n\t"+`0123789[]() `))),
+		pbt.W(2, pbt.RuneIn(unicode.Hiragana, unicode.Katakana, unicode.Han)),
+		pbt.W(1, pbt.Rune()),
+	)
+}
+
+// dictText is a word or an annotation of a dictionary, up to 12
+// characters, sometimes starting like (concat "...").
+func dictText() pbt.Gen[string] {
+	s := pbt.StringOfN(dictRunes(), 0, 12)
+	return pbt.Frequency(
+		pbt.W(4, s),
+		pbt.W(1, pbt.Map(s, func(s string) string { return concatPrefix + s })),
+		pbt.W(1, pbt.Map(s, func(s string) string { return concatPrefix + s + `")` })),
+	)
+}
+
+// A text written as (concat "...") reads as it was.
+func TestPBTConcatRoundTrip(t *testing.T) {
+	pbt.Check(t, func(t *pbt.T) {
+		s := dictText().Draw(t, "s")
+		enc := encodeConcat(s)
+		if got := decodeConcat(enc); got != s {
+			t.Fatalf("decodeConcat(encodeConcat(%q)) = %q (encoded %q)", s, got, enc)
+		}
+	}, pbt.Checks(3000))
+}
+
+// An okuri block reads as it was written: the okurigana without "/", and
+// the candidates as a dictionary writes them (normalizeCandidate), the
+// empty ones left out.
+func TestPBTBlockRoundTrip(t *testing.T) {
+	okuri := pbt.StringOfN(pbt.Frequency(
+		pbt.W(3, pbt.RuneIn(hiragana)),
+		pbt.W(1, pbt.Filter(dictRunes(), func(r rune) bool { return r != '/' })),
+	), 1, 3)
+	pbt.Check(t, func(t *pbt.T) {
+		o := okuri.Draw(t, "okuri")
+		raw := pbt.SliceOfN(dictText(), 1, 4).Draw(t, "candidates")
+		var cs []string
+		for _, c := range raw {
+			if n := normalizeCandidate(c); n != "" {
+				cs = append(cs, n)
+			}
+		}
+		if len(cs) == 0 {
+			return
+		}
+		block := formatBlock(o, cs)
+		gotO, gotCs, ok := parseBlock(block)
+		if !ok || gotO != o || !slices.Equal(gotCs, cs) {
+			t.Fatalf("parseBlock(%q) = %q, %q, %v; want %q, %q, true", block, gotO, gotCs, ok, o, cs)
+		}
+	}, pbt.Checks(3000))
+}
+
+// Hiragana goes to katakana and back.
+func TestPBTKanaRoundTrip(t *testing.T) {
+	pbt.Check(t, func(t *pbt.T) {
+		s := pbt.StringOfN(pbt.RuneIn(hiragana), 1, 12).Draw(t, "s")
+		k := toKatakana(s)
+		if got, ok := toHiragana(k); !ok || got != s {
+			t.Fatalf("toHiragana(toKatakana(%q)) = %q, %v (katakana %q)", s, got, ok, k)
+		}
+	}, pbt.Checks(3000))
+}
+
+// orderStep is a toggle of the order file.
+type orderStep struct {
+	typ   HenkanType
+	word  string
+	order string
+}
+
+// genOrderStep draws toggles of the words of a reading (with annotations,
+// which an order ignores).
+func genOrderStep(words []string) pbt.Gen[orderStep] {
+	return pbt.Map(pbt.SliceOfN(pbt.IntRange(0, 2), 3, 3), func(n []int) orderStep {
+		typ := OkuriNasi
+		if n[0] == 1 {
+			typ = OkuriAri
+		}
+		order := orderPin
+		if n[2] == 1 {
+			order = orderDemote
+		}
+		return orderStep{typ, words[n[1]%len(words)], order}
+	})
+}
+
+// The candidates ordered are those given, in another order; and a toggle
+// done twice leaves them as they were.
+func TestPBTOrderApply(tt *testing.T) {
+	words := []string{"愛", "藍", "相", "合"}
+	cand := pbt.Map(pbt.SliceOfN(pbt.IntRange(0, len(words)-1), 2, 2), func(n []int) string {
+		if n[1] == 0 {
+			return words[n[0]] + ";note"
+		}
+		return words[n[0]]
+	})
+	pbt.Check(tt, func(t *pbt.T) {
+		// A file of its own for each case (pbt.T has no TempDir).
+		o := newCandidateOrder(filepath.Join(tt.TempDir(), "order.jsonl"))
+		const reading = "あい"
+		for _, s := range pbt.SliceOfN(genOrderStep(words), 0, 6).Draw(t, "before") {
+			o.toggle(s.typ, reading, s.word, s.order)
+		}
+		cands := pbt.SliceOfN(cand, 0, 6).Draw(t, "cands")
+		got := o.apply(OkuriNasi, reading, cands)
+		a, b := slices.Clone(got), slices.Clone(cands)
+		slices.Sort(a)
+		slices.Sort(b)
+		if !slices.Equal(a, b) {
+			t.Fatalf("apply(%q) = %q, not a permutation", cands, got)
+		}
+		s := genOrderStep(words).Draw(t, "twice")
+		o.toggle(s.typ, reading, s.word, s.order)
+		o.toggle(s.typ, reading, s.word, s.order)
+		if again := o.apply(OkuriNasi, reading, cands); !slices.Equal(again, got) {
+			t.Fatalf("apply(%q) = %q after toggling %v twice, was %q", cands, again, s, got)
+		}
+	}, pbt.Checks(3000))
+}

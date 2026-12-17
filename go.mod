@@ -8,3 +8,5 @@ require (
 	github.com/Shougo/goda.vim v0.20.0
 	golang.org/x/text v0.44.0
 )
+
+require go.ymotongpoo.com/pbt v0.8.3 // indirect
