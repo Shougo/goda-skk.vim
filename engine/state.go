@@ -87,11 +87,18 @@ type state struct {
 	// previousFeed: the feed is before the okurigana point (typing "SaS"
 	// for 察し).
 	previousFeed bool
+	// raw is the keys typed for the reading without okurigana, for the
+	// correction of typos; rawBad: one was not a letter.
+	raw    string
+	rawBad bool
 
 	// The conversion (stateHenkan).
 	word       string
 	candidates []string
 	index      int
+	// readings are the readings of the candidates that are not word:
+	// those of a typo corrected (Config.TypoCorrection), by index.
+	readings map[int]string
 }
 
 // reset puts the state back to direct input, keeping the converter and the

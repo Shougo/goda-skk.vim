@@ -1,0 +1,453 @@
+package engine
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"strings"
+	"sync"
+	"unicode/utf8"
+)
+
+// The correction of typos (Config.TypoCorrection): the keys typed for a
+// reading are edited by one key (a neighbor key on QWERTY, two keys
+// swapped, a key too many, a key missed, or a long vowel spelled as it
+// sounds), and the edits whose reading is in a dictionary file or the user
+// dictionary are offered, the most plausible first. The edits and their
+// costs follow the romaji typo corrector of Mozlumi
+// (https://github.com/Curren-Lumi-Project/mozlumi,
+// src/prediction/roman_typo_candidates.cc).
+
+// typoEdit is the romaji of an edit of the keys typed and how implausible
+// the edit is (smaller is more plausible).
+type typoEdit struct {
+	romaji string
+	cost   float64
+}
+
+// The costs of the edits. A vowel to a neighbor vowel ("sunkai" for
+// "sinkai") is the most common typo of romaji; dropping an "n" before a
+// consonant drops a whole "ん".
+const (
+	typoSubstitution      = 1.0
+	typoVowelSubstitution = 0.8
+	typoTransposition     = 0.8
+	typoDoubledDeletion   = 0.7
+	typoMoraNDeletion     = 1.2
+	typoDeletion          = 1.0
+	typoInsertion         = 1.2
+	typoRareInsertion     = 1.3
+	// "oo" for "ou" (昇竜拳 typed "syooryuuken"), "ee" for "ei" (映画
+	// typed "eega"), and the other way: not a slip of a key.
+	typoLongVowel = 0.8
+	// The first key is less likely to be wrong, and a fix of it more
+	// confusing.
+	typoFirstKey = 0.3
+	// Each edit of two costs this more than the sum of their costs.
+	typoTwoEditsCost = 0.3
+)
+
+// The limits of the search: the edits checked against the dictionaries,
+// the length of the keys edited, and the edits of two keys (only for keys
+// at least this long, when no edit of one key was found).
+const (
+	typoMaxChecked      = 400
+	typoMaxKeys         = 32
+	typoTwoEditsMinKeys = 8
+	typoTwoEditsFirst   = 40
+	typoTwoEditsChecked = 1000
+)
+
+// typoNeighbors are the keys around each key on QWERTY: on its row and the
+// rows above and below.
+var typoNeighbors = map[byte]string{
+	'q': "wa", 'w': "qeas", 'e': "wrsd", 'r': "etdf", 't': "ryfg",
+	'y': "tugh", 'u': "yihj", 'i': "uojk", 'o': "ipkl", 'p': "ol",
+	'a': "qwsz", 's': "adwezx", 'd': "sferxc", 'f': "dgrtcv", 'g': "fhtyvb",
+	'h': "gjyubn", 'j': "hkuinm", 'k': "jliom", 'l': "kop",
+	'z': "asx", 'x': "zcsd", 'c': "xvdf", 'v': "cbfg", 'b': "vngh",
+	'n': "bmhj", 'm': "njk",
+}
+
+func isTypoNeighbor(a, b byte) bool { return strings.IndexByte(typoNeighbors[a], b) >= 0 }
+
+func isVowel(c byte) bool { return strings.IndexByte("aiueo", c) >= 0 }
+
+func isLowerLetter(c byte) bool { return 'a' <= c && c <= 'z' }
+
+// typoKeys reports whether raw can be edited: letters and "-".
+func typoKeys(raw string) bool {
+	if raw == "" || len(raw) > typoMaxKeys {
+		return false
+	}
+	for i := 0; i < len(raw); i++ {
+		if !isLowerLetter(raw[i]) && raw[i] != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+// typoEdits returns the edits of one key of raw, the most plausible first.
+// rare also inserts the keys that are seldom missed.
+func typoEdits(raw string, rare bool) []typoEdit {
+	if !typoKeys(raw) {
+		return nil
+	}
+	best := map[string]float64{}
+	add := func(romaji string, cost float64, pos int) {
+		if romaji == "" || romaji == raw {
+			return
+		}
+		if pos == 0 {
+			cost += typoFirstKey
+		}
+		if c, ok := best[romaji]; !ok || cost < c {
+			best[romaji] = cost
+		}
+	}
+	replace := func(i int, c byte) string { return raw[:i] + string(c) + raw[i+1:] }
+	for i := 0; i < len(raw); i++ {
+		for _, n := range []byte(typoNeighbors[raw[i]]) {
+			cost := typoSubstitution
+			if isVowel(raw[i]) && isVowel(n) {
+				cost = typoVowelSubstitution
+			}
+			add(replace(i, n), cost, i)
+		}
+	}
+	for i := 1; i < len(raw); i++ {
+		var alt byte
+		switch raw[i-1 : i+1] {
+		case "oo":
+			alt = 'u'
+		case "ou":
+			alt = 'o'
+		case "ee":
+			alt = 'i'
+		case "ei":
+			alt = 'e'
+		default:
+			continue
+		}
+		add(replace(i, alt), typoLongVowel, i)
+	}
+	for i := 0; i+1 < len(raw); i++ {
+		if raw[i] != raw[i+1] {
+			add(raw[:i]+string(raw[i+1])+string(raw[i])+raw[i+2:], typoTransposition, i)
+		}
+	}
+	for i := 0; i < len(raw); i++ {
+		// A doubled key ("kka" for "ka") is common, but "nn" is ん and
+		// a doubled consonant っ: the dictionaries decide.
+		doubled := i > 0 && raw[i] == raw[i-1]
+		neighbor := i > 0 && isTypoNeighbor(raw[i-1], raw[i]) ||
+			i+1 < len(raw) && isTypoNeighbor(raw[i+1], raw[i])
+		moraN := !doubled && raw[i] == 'n' && i+1 < len(raw) && isLowerLetter(raw[i+1]) &&
+			!isVowel(raw[i+1]) && raw[i+1] != 'y' && raw[i+1] != 'n'
+		cost := typoDeletion
+		switch {
+		case doubled:
+			cost = typoDoubledDeletion
+		case moraN:
+			cost = typoMoraNDeletion
+		case neighbor:
+			cost = typoTransposition
+		}
+		add(raw[:i]+raw[i+1:], cost, i)
+	}
+	for i := 0; i <= len(raw); i++ {
+		for c := byte('a'); c <= 'z'; c++ {
+			frequent := strings.IndexByte("aiueonhy", c) >= 0
+			if !frequent && !rare {
+				continue
+			}
+			cost := typoRareInsertion
+			if frequent {
+				cost = typoInsertion
+			}
+			add(raw[:i]+string(c)+raw[i:], cost, i)
+		}
+		// A doubled consonant missed ("kata" for "katta").
+		if i < len(raw) && isLowerLetter(raw[i]) && !isVowel(raw[i]) && raw[i] != 'n' && (i == 0 || raw[i-1] != raw[i]) {
+			add(raw[:i]+string(raw[i])+raw[i:], typoInsertion, i)
+		}
+	}
+	out := make([]typoEdit, 0, len(best))
+	for r, c := range best {
+		out = append(out, typoEdit{r, c})
+	}
+	sortTypoEdits(out)
+	return out
+}
+
+func sortTypoEdits(es []typoEdit) {
+	slices.SortFunc(es, func(a, b typoEdit) int {
+		return cmp.Or(cmp.Compare(a.cost, b.cost), strings.Compare(a.romaji, b.romaji))
+	})
+}
+
+// typoTwoEdits returns the edits of two keys of raw that are not edits of
+// one key, the most plausible first, at most limit.
+func typoTwoEdits(raw string, limit int) []typoEdit {
+	first := typoEdits(raw, true)
+	one := map[string]bool{}
+	for _, e := range first {
+		one[e.romaji] = true
+	}
+	first = first[:min(len(first), typoTwoEditsFirst)]
+	best := map[string]float64{}
+	for _, e1 := range first {
+		for _, e2 := range typoEdits(e1.romaji, false) {
+			if e2.romaji == raw || one[e2.romaji] {
+				continue
+			}
+			cost := e1.cost + e2.cost + typoTwoEditsCost
+			if c, ok := best[e2.romaji]; !ok || cost < c {
+				best[e2.romaji] = cost
+			}
+		}
+	}
+	out := make([]typoEdit, 0, len(best))
+	for r, c := range best {
+		out = append(out, typoEdit{r, c})
+	}
+	sortTypoEdits(out)
+	return out[:min(len(out), limit)]
+}
+
+// kana types romaji through the table as kanaInput does, without the
+// functions: it returns the kana and the feed left. strict fails on a key
+// that no rule goes on with (kanaInput drops the feed before it), and on a
+// rule of a function.
+func (t *KanaTable) kana(romaji string, strict bool) (kana, feed string, ok bool) {
+	var b strings.Builder
+	for i := 0; i < len(romaji); {
+		next := feed + romaji[i:i+1]
+		found := t.withPrefix(next)
+		switch {
+		case len(found) == 1 && found[0].From == next:
+			if found[0].Func != "" {
+				return "", "", false
+			}
+			b.WriteString(found[0].Kana)
+			feed = found[0].Feed
+			i++
+		case len(found) > 0:
+			feed = next
+			i++
+		case feed != "":
+			// The key is typed again after the feed.
+			if r, ok := t.find(feed); ok && r.Func == "" {
+				b.WriteString(r.Kana)
+			} else if strict {
+				return "", "", false
+			}
+			feed = ""
+		default:
+			if strict {
+				return "", "", false
+			}
+			b.WriteString(romaji[i : i+1])
+			i++
+		}
+	}
+	return b.String(), feed, true
+}
+
+// romajiOf is the romaji of each kana of the table (the shortest keys that
+// type it alone), made once.
+type romajiOf struct {
+	once sync.Once
+	m    map[string]string
+	// longest is the length in bytes of the longest kana.
+	longest int
+}
+
+func (t *KanaTable) romajiMap() *romajiOf {
+	t.romajiCache.once.Do(func() {
+		m := map[string]string{}
+		for _, r := range t.rules {
+			if r.Func != "" || r.Feed != "" || r.Kana == "" || !typoKeys(r.From) {
+				continue
+			}
+			if old, ok := m[r.Kana]; !ok || len(r.From) < len(old) || len(r.From) == len(old) && r.From < old {
+				m[r.Kana] = r.From
+			}
+			t.romajiCache.longest = max(t.romajiCache.longest, len(r.Kana))
+		}
+		t.romajiCache.m = m
+	})
+	return &t.romajiCache
+}
+
+// romaji is keys that type kana with the table, or false: for a reading
+// whose keys are not known (a character deleted).
+func (t *KanaTable) romaji(reading string) (string, bool) {
+	rm := t.romajiMap()
+	var parts []string
+	for kana := reading; kana != ""; {
+		n := min(len(kana), rm.longest)
+		for ; n > 0; n-- {
+			if _, ok := rm.m[kana[:n]]; ok && utf8.ValidString(kana[:n]) {
+				break
+			}
+		}
+		if n == 0 {
+			return "", false
+		}
+		parts = append(parts, kana[:n])
+		kana = kana[n:]
+	}
+	var b strings.Builder
+	for i, p := range parts {
+		r := rm.m[p]
+		// っ before a consonant: the consonant doubled.
+		if p == "っ" && i+1 < len(parts) {
+			if next := rm.m[parts[i+1]]; next != "" && !isVowel(next[0]) && next[0] != 'n' {
+				r = next[:1]
+			}
+		}
+		// ん before a vowel, "y" or "n" needs "nn".
+		if r == "n" {
+			r = "nn"
+		}
+		b.WriteString(r)
+	}
+	out := b.String()
+	if k, feed, ok := t.kana(out, true); !ok || k != reading || feed != "" {
+		return "", false
+	}
+	return out, true
+}
+
+// typoReading is a reading the keys typed may have been meant for.
+type typoReading struct {
+	reading string
+	cost    float64
+}
+
+// typoReadings returns the readings without okurigana, at most limit, that
+// the keys raw (whose reading typed is typed) may have been meant for: the
+// edits of raw whose reading is in a dictionary file or the user dictionary,
+// the most plausible first. twoEdits also tries the edits of two keys, when
+// one key is not enough.
+func (l *library) typoReadings(ctx context.Context, table *KanaTable, raw, typed string, limit int, twoEdits bool) []typoReading {
+	if !typoKeys(raw) || utf8.RuneCountInString(typed) < 2 {
+		return nil
+	}
+	seen := map[string]bool{typed: true}
+	var out []typoReading
+	check := func(edits []typoEdit, max int) {
+		for i, e := range edits {
+			if i >= max || ctx.Err() != nil {
+				return
+			}
+			kana, feed, ok := table.kana(e.romaji, true)
+			if ok && feed != "" {
+				// "n" at the end is ん, as the conversion confirms it.
+				if r, found := table.find(feed); found && r.Func == "" {
+					kana, feed = kana+r.Kana, ""
+				}
+			}
+			if !ok || feed != "" || utf8.RuneCountInString(kana) < 2 || seen[kana] || !isKanaReading(kana) {
+				continue
+			}
+			seen[kana] = true
+			if l.hasLocalReading(ctx, kana) {
+				out = append(out, typoReading{kana, e.cost})
+			}
+		}
+	}
+	check(typoEdits(raw, true), typoMaxChecked)
+	if len(out) == 0 && twoEdits && len(raw) >= typoTwoEditsMinKeys {
+		check(typoTwoEdits(raw, typoTwoEditsChecked), typoTwoEditsChecked)
+	}
+	// The readings learned first among those as plausible.
+	learned := map[string]bool{}
+	if u := l.user; u != nil {
+		for _, r := range out {
+			if _, ok := u.recency(r.reading); ok {
+				learned[r.reading] = true
+			}
+		}
+	}
+	slices.SortStableFunc(out, func(a, b typoReading) int {
+		ca, cb := a.cost, b.cost
+		if learned[a.reading] {
+			ca -= typoLearnedBonus
+		}
+		if learned[b.reading] {
+			cb -= typoLearnedBonus
+		}
+		return cmp.Compare(ca, cb)
+	})
+	return out[:min(len(out), limit)]
+}
+
+// typoLearnedBonus makes a reading learned in the user dictionary as
+// plausible as an edit that costs this less.
+const typoLearnedBonus = 0.3
+
+// isKanaReading: hiragana, "ー" and "ゔ" only (not a reading of a number,
+// of an affix or with romaji left in it).
+func isKanaReading(s string) bool {
+	for _, r := range s {
+		if !('ぁ' <= r && r <= 'ゖ') && r != 'ー' {
+			return false
+		}
+	}
+	return true
+}
+
+// hasLocalReading reports whether a dictionary file or the user dictionary
+// has the reading without okurigana (the servers are not asked: hundreds of
+// readings are checked).
+func (l *library) hasLocalReading(ctx context.Context, reading string) bool {
+	for _, d := range l.all() {
+		inner, opt := unwrap(d)
+		if _, ok := inner.(blockDictionary); !ok || skipped(inner, opt) {
+			continue
+		}
+		if cs, err := inner.Lookup(ctx, OkuriNasi, reading); err == nil && len(cs) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// rawRomaji is the keys typed for the reading of s without okurigana: those
+// recorded, or, when they do not type it (a character deleted, a feed
+// dropped before the reading started), keys that type it.
+func (s *state) rawRomaji() (string, bool) {
+	if s.table == nil {
+		return "", false
+	}
+	if s.raw != "" && !s.rawBad {
+		kana, feed, ok := s.table.kana(s.raw, false)
+		if r, found := s.table.find(feed); ok && feed != "" && s.feed == "" && found && r.Func == "" {
+			// "n" at the end, confirmed as ん by the conversion.
+			kana, feed = kana+r.Kana, ""
+		}
+		if ok && kana == s.henkanFeed && feed == s.feed {
+			return s.raw, true
+		}
+	}
+	r, ok := s.table.romaji(s.henkanFeed)
+	if !ok {
+		return "", false
+	}
+	return r + s.feed, typoKeys(r + s.feed)
+}
+
+// recordRaw records key, typed for the reading without okurigana.
+func (s *state) recordRaw(key string) {
+	if s.mode != modeOkuriNasi || s.kind != stateInput {
+		return
+	}
+	if len(key) != 1 || !isLowerLetter(key[0]) && key[0] != '-' {
+		s.rawBad = true
+		return
+	}
+	s.raw += key
+}

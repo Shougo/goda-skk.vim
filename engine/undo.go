@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"maps"
 	"slices"
 	"strings"
 )
@@ -55,6 +56,7 @@ type undoState struct {
 func (s *state) clone() state {
 	t := *s
 	t.candidates = slices.Clone(s.candidates)
+	t.readings = maps.Clone(s.readings)
 	return t
 }
 

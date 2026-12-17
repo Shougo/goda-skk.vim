@@ -118,6 +118,19 @@ func acceptResult(c *Context, r Rule, feed string) {
 
 // kanaInput types the key through the kana table.
 func kanaInput(c *Context, key string) {
+	if c.inKanaInput {
+		typeKana(c, key)
+		return
+	}
+	// The key typed, not those typed again: for the correction of typos.
+	c.inKanaInput = true
+	typeKana(c, key)
+	c.inKanaInput = false
+	c.state.recordRaw(strings.ToLower(keyChar(key)))
+}
+
+// typeKana is kanaInput, with the key typed again.
+func typeKana(c *Context, key string) {
 	char := keyChar(key)
 	c.state.kind = stateInput
 	s := &c.state
@@ -283,6 +296,7 @@ func henkanFirst(c *Context, key string) {
 	}
 	s.kind = stateHenkan
 	s.candidates = nil
+	s.readings = nil
 	s.index = -1
 	if s.mode == modeOkuriNasi {
 		s.word = s.henkanFeed
@@ -301,7 +315,45 @@ func henkanFirst(c *Context, key string) {
 	c.lib.trace = nil
 	s.candidates = c.lib.lookupOkuri(c.ctx, s.mode.henkanType(), s.word, s.okuri(), c.before)
 	s.trace, c.lib.trace = c.lib.trace, nil
+	if len(s.candidates) == 0 && *c.cfg.TypoCorrection {
+		typoCandidates(c)
+	}
 	henkanForward(c, "")
+}
+
+// typoCandidates are, for a reading without okurigana that has no
+// candidates, those of the readings its keys may have been meant for
+// (Config.TypoCorrection): they come before the registration.
+func typoCandidates(c *Context) {
+	s := &c.state
+	if s.mode != modeOkuriNasi || s.affix != affixNone || s.directInput {
+		return
+	}
+	raw, ok := s.rawRomaji()
+	if !ok {
+		return
+	}
+	for _, r := range c.lib.typoReadings(c.ctx, s.table, raw, s.word, typoMaxReadings, true) {
+		for _, cand := range c.lib.lookup(c.ctx, OkuriNasi, r.reading, c.before) {
+			if s.readings == nil {
+				s.readings = map[int]string{}
+			}
+			s.readings[len(s.candidates)] = r.reading
+			s.candidates = append(s.candidates, cand)
+		}
+	}
+}
+
+// typoMaxReadings is how many readings a typo is corrected to.
+const typoMaxReadings = 3
+
+// candidateReading is the reading of the candidate i: the one typed, or
+// that of a typo corrected.
+func (s *state) candidateReading(i int) string {
+	if r, ok := s.readings[i]; ok {
+		return r
+	}
+	return s.word
 }
 
 // henkanForward shows the next candidate, or the next page of the list.
@@ -360,9 +412,9 @@ func showCandidates(c *Context) {
 	for i := 0; i < len(keys) && s.index+i < len(s.candidates); i++ {
 		cand := s.candidates[s.index+i]
 		// Pinned ★ and demoted ↓.
-		mark := OrderMark(c.lib.order.orderOf(s.mode.henkanType(), s.word, candidateWord(cand)))
+		mark := OrderMark(c.lib.order.orderOf(s.mode.henkanType(), s.candidateReading(s.index+i), candidateWord(cand)))
 		line := fmt.Sprintf("%c: %s%s", keys[i], mark, candidateText(cand, s.affix))
-		if note := annotation(c, cand); note != "" {
+		if note := candidateNote(c, s.index+i); note != "" {
 			line += ";" + note
 		}
 		c.popup = append(c.popup, line)
@@ -376,9 +428,23 @@ func showAnnotation(c *Context) {
 	if s.index < 0 || s.index >= len(s.candidates) {
 		return
 	}
-	if note := annotation(c, s.candidates[s.index]); note != "" {
+	if note := candidateNote(c, s.index); note != "" {
 		c.popup = []string{note}
 	}
+}
+
+// candidateNote is what is shown with the candidate i: the reading of a
+// typo corrected ("→でんしゃ"), and its annotation.
+func candidateNote(c *Context, i int) string {
+	s := &c.state
+	note := annotation(c, s.candidates[i])
+	if r, ok := s.readings[i]; ok {
+		if note != "" {
+			return "→" + r + " " + note
+		}
+		return "→" + r
+	}
+	return note
 }
 
 // annotation is the annotation of cand to show ("" with ShowAnnotation
@@ -435,9 +501,10 @@ func kakutei(c *Context) {
 		}
 		if cand != "" {
 			c.logConversion("confirm", s)
-			c.lib.learn(s.mode.henkanType(), s.word, s.okuri(), cand)
-			c.lib.learnStudy(c.before, s.mode.henkanType(), s.word, cand)
-			c.lastCandidate = candidateRef{s.mode.henkanType(), s.word, cand}
+			word := s.candidateReading(s.index)
+			c.lib.learn(s.mode.henkanType(), word, s.okuri(), cand)
+			c.lib.learnStudy(c.before, s.mode.henkanType(), word, cand)
+			c.lastCandidate = candidateRef{s.mode.henkanType(), word, cand}
 		}
 		ret := candidateText(cand, s.affix) + s.converter.apply(s.okuriFeed)
 		snapshot := s.clone()
@@ -537,7 +604,7 @@ func chosenCandidate(c *Context) (candidateRef, bool) {
 		if s.index < 0 || s.index >= len(s.candidates) {
 			return candidateRef{}, false
 		}
-		ref = candidateRef{s.mode.henkanType(), s.word, s.candidates[s.index]}
+		ref = candidateRef{s.mode.henkanType(), s.candidateReading(s.index), s.candidates[s.index]}
 	}
 	return ref, ref.word != ""
 }

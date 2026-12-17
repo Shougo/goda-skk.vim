@@ -20,6 +20,8 @@ type Rule struct {
 // KanaTable is a kana table: its rules, sorted by From.
 type KanaTable struct {
 	rules []Rule
+	// romajiCache: the keys of each kana, for the correction of typos.
+	romajiCache romajiOf
 }
 
 // NewKanaTable returns a table of rules. An upper-case letter in From is

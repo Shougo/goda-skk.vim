@@ -173,6 +173,7 @@ func registerDone(c *Context, word string) {
 		return
 	}
 	c.state.kind, c.state.candidates, c.state.index = stateHenkan, []string{word}, 0
+	c.state.readings = nil
 	if t := c.state.trace; t != nil {
 		c.state.trace = &lookupTrace{sources: t.sources, times: t.times,
 			first: t.first, preferred: t.preferred, context: t.context, count: t.count, registered: true}

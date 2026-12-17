@@ -57,6 +57,8 @@ type Context struct {
 	// inHenkanFirst guards against a key mapped to henkanFirst alone (it
 	// would call itself).
 	inHenkanFirst bool
+	// inKanaInput: kanaInput types a key again.
+	inKanaInput bool
 
 	// What the handling of keys asks the editor for, besides the keys to
 	// feed.

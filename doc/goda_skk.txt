@@ -524,9 +524,25 @@ ConvertLog		A file to append a line of JSON to for each
 			you convert: remove it when done. >
 	ConvertLog: "~/.cache/goda-skk-convert.log",
 <
+TypoCorrection		Correct a typo of a reading without okurigana that
+			has no candidates (false): the keys typed for it are
+			edited by one key (a neighbor key on QWERTY, two keys
+			swapped, a key too many or missed, "oo" for "ou" and
+			"ee" for "ei"; two keys for a reading of 8 keys or
+			more), and the candidates of the readings of up to 3
+			edits that a dictionary file or the user dictionary
+			has come before the registration, the most plausible
+			first.  The popup shows the reading corrected with
+			each ("→でんしゃ" for "でんさ" typed "denhsa"), and
+			that reading learns the candidate confirmed.  The
+			servers are not asked for the readings of the edits
+			(hundreds are checked), only for the candidates of
+			those found.  The edits follow the typo corrector of
+			Mozlumi.
 
-The fields that default to true, the markers and ShowCandidatesCount are
-pointers: `ImmediatelyCancel: new(false)`, `MarkerHenkan: new("")`,
+The fields that default to true, TypoCorrection, the markers and
+ShowCandidatesCount are pointers: `ImmediatelyCancel: new(false)`,
+`TypoCorrection: new(true)`, `MarkerHenkan: new("")`,
 `ShowCandidatesCount: new(0)`.
 
 skkeleton's register_kanatable() and register_keymap() are written as: >go

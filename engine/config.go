@@ -94,6 +94,12 @@ type Config struct {
 	// the dictionaries that gave it and how long each took ("": none). For
 	// tuning the dictionaries; it keeps what is converted.
 	ConvertLog string
+	// TypoCorrection: a reading without okurigana that has no candidates
+	// gets those of the readings in the dictionary files and the user
+	// dictionary that its keys typed may have been meant for, a key off
+	// ("でんさ" typed "denhsa" gets 電車 of でんしゃ), before the
+	// registration (default false).
+	TypoCorrection *bool
 }
 
 // Defaults is the default configuration.
@@ -149,6 +155,9 @@ func (c *Config) fillDefaults() {
 		if *p == nil {
 			*p = new(true)
 		}
+	}
+	if c.TypoCorrection == nil {
+		c.TypoCorrection = new(false)
 	}
 }
 
