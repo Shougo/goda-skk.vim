@@ -606,6 +606,9 @@ func cancel(c *Context, _ string) {
 // pin puts the candidate chosen (or the one confirmed last) first for its
 // reading from now on, whatever is learned; again, it takes that back.
 func pin(c *Context, _ string) {
+	if askCandidate(c, "pin") {
+		return
+	}
 	if ref, ok := chosenCandidate(c); ok {
 		setOrder(c, ref, orderPin)
 	}
@@ -614,6 +617,9 @@ func pin(c *Context, _ string) {
 // demote puts the candidate chosen (or the one confirmed last) last for its
 // reading from now on; again, it takes that back.
 func demote(c *Context, _ string) {
+	if askCandidate(c, "demote") {
+		return
+	}
 	if ref, ok := chosenCandidate(c); ok {
 		setOrder(c, ref, orderDemote)
 	}
@@ -625,6 +631,59 @@ var candidateFunctions = map[string]func(*Context, candidateRef){
 	"pin":            func(c *Context, ref candidateRef) { setOrder(c, ref, orderPin) },
 	"demote":         func(c *Context, ref candidateRef) { setOrder(c, ref, orderDemote) },
 	"purgeCandidate": func(c *Context, ref candidateRef) { purge(c, ref) },
+}
+
+// askCandidate starts waiting for a key of the list of candidates, when
+// it is shown, to say which candidate fn acts on (candidateFunctions): the
+// list has a page of them. It reports whether it did.
+func askCandidate(c *Context, fn string) bool {
+	s := &c.state
+	if s.kind != stateHenkan || s.index < *c.cfg.ShowCandidatesCount {
+		return false
+	}
+	c.pendingCandidate = fn
+	showCandidates(c)
+	c.popup = slices.Insert(c.popup, 0, fn+"?")
+	return true
+}
+
+// answerCandidate handles the key after askCandidate: a key of the list
+// gives the candidate to the function waiting, another one only cancels
+// it. It reports whether it handled the key.
+func answerCandidate(c *Context, key string) bool {
+	fn := c.pendingCandidate
+	if fn == "" {
+		return false
+	}
+	c.pendingCandidate = ""
+	s := &c.state
+	if s.kind != stateHenkan || s.index < *c.cfg.ShowCandidatesCount {
+		// Out of the list since (the conversion ended another way).
+		return false
+	}
+	i := strings.Index(c.cfg.SelectCandidateKeys, key)
+	if i < 0 || utf8.RuneCountInString(key) != 1 {
+		showCandidates(c)
+		return true
+	}
+	i = s.index + utf8.RuneCountInString(c.cfg.SelectCandidateKeys[:i])
+	if i >= len(s.candidates) {
+		showCandidates(c)
+		return true
+	}
+	ref := candidateRef{s.mode.henkanType(), s.candidateReading(i), s.candidates[i]}
+	if fn == "purgeCandidate" {
+		if purge(c, ref) {
+			c.state.reset(c.table, true, false)
+		}
+		return true
+	}
+	candidateFunctions[fn](c, ref)
+	// The message, and the list with its marks.
+	msg := slices.Clone(c.popup)
+	showCandidates(c)
+	c.popup = append(msg, c.popup...)
+	return true
 }
 
 // chosenCandidate is the candidate chosen, or the one confirmed last
@@ -657,6 +716,9 @@ func setOrder(c *Context, ref candidateRef, order string) {
 }
 
 func purgeCandidate(c *Context, _ string) {
+	if askCandidate(c, "purgeCandidate") {
+		return
+	}
 	if ref, ok := chosenCandidate(c); ok && purge(c, ref) {
 		c.state.reset(c.table, true, false)
 	}

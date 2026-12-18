@@ -103,6 +103,9 @@ func keyFunction(c *Context, key string) string {
 
 func handleKey(c *Context, key string) {
 	key = normalizeKey(key)
+	if answerCandidate(c, key) {
+		return
+	}
 	if key == "<tab>" && c.registering() {
 		// Mapped by Vim only while registering (Result.Registering): no
 		// key of the keymaps, which Vim maps all the time.

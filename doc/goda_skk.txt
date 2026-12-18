@@ -1248,6 +1248,12 @@ demote		Put the candidate chosen (the item of the completion
 		word that is not to come before the others, which purging
 		would take away.
 
+		While the list of candidates is shown, pin, demote and
+		purgeCandidate wait for a key of the list
+		(SelectCandidateKeys) to say which candidate of the page
+		they act on: "P" then "s" demotes the candidate of "s".
+		Another key cancels them, and is not typed.
+
 disable		Confirm and disable ("l").
 
 escape		Confirm, disable and leave insert mode (<Esc>).

@@ -49,6 +49,9 @@ type Context struct {
 	bufnr, lnum int
 
 	lastCandidate candidateRef
+	// pendingCandidate is a key function of candidateFunctions waiting for
+	// a key of the list of candidates to say which one it acts on.
+	pendingCandidate string
 	// selectedCompletion is the candidate of the item of the completion
 	// selected (Plugin.SelectCompletion), "" word for none, of the reading
 	// selectedPreEdit.

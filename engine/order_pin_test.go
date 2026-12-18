@@ -96,6 +96,49 @@ func TestPinDemote(t *testing.T) {
 		t.Errorf("list: %q, want %q", s.res.Popup, want)
 	}
 
+	// In the list, a key of the list says which candidate: any of the
+	// page, not only its first one.
+	s = newSim(t, Config{Dictionaries: []Dictionary{memDict{nasi: map[string][]string{
+		"かんじ": {"漢字", "感じ", "幹事"},
+	}}}, ShowCandidatesCount: new(0),
+		Keymaps: map[string]map[string]string{"henkan": {"p": "pin", "P": "demote"}}})
+	for _, st := range []struct {
+		keys, preedit string
+		popup         []string
+	}{
+		{"Kanji P", "▼漢字", []string{"demote?", "a: 漢字", "s: 感じ", "d: 幹事"}},
+		{"d", "▼漢字", []string{"demote: 幹事", "a: 漢字", "s: 感じ", "d: ↓幹事"}},
+		{"Pd", "▼漢字", []string{"undemote: 幹事", "a: 漢字", "s: 感じ", "d: 幹事"}},
+		{"ps", "▼漢字", []string{"pin: 感じ", "a: 漢字", "s: ★感じ", "d: 幹事"}},
+		// Another key cancels, and is not typed.
+		{"Pq", "▼漢字", []string{"a: 漢字", "s: ★感じ", "d: 幹事"}},
+		// The keys of the list choose again.
+		{"<c-j>Kanji a", "", nil},
+	} {
+		s.typ(st.keys)
+		if s.preedit() != st.preedit || !slices.Equal(s.res.Popup, st.popup) {
+			t.Errorf("%q: pre-edit %q popup %q, want %q %q", st.keys, s.preedit(), s.res.Popup, st.preedit, st.popup)
+		}
+	}
+	if !strings.HasSuffix(s.line, "感じ") {
+		t.Errorf("line %q", s.line)
+	}
+	// purgeCandidate too: the one of the key, after asking.
+	s = newSim(t, Config{Dictionaries: []Dictionary{memDict{nasi: map[string][]string{
+		"かんじ": {"漢字", "感じ", "幹事"},
+	}}}, ShowCandidatesCount: new(0),
+		Keymaps: map[string]map[string]string{"henkan": {"X": "purgeCandidate"}}})
+	s.p.lib.learn(OkuriNasi, "かんじ", "", "幹事")
+	s.p.lib.learn(OkuriNasi, "かんじ", "", "感じ")
+	s.confirm = 1
+	s.typ("Kanji Xs") // 感じ 幹事 漢字: 幹事
+	if s.preedit() != "" {
+		t.Errorf("purge: pre-edit %q", s.preedit())
+	}
+	if got, _ := s.p.lib.user.Lookup(context.Background(), OkuriNasi, "かんじ"); !slices.Equal(got, []string{"感じ"}) {
+		t.Errorf("purge: %q", got)
+	}
+
 	// No file: nothing to pin.
 	s = newSim(t, Config{Dictionaries: []Dictionary{dict}, Keymaps: keymaps, OrderFile: "-"})
 	s.typ("Kanji <c-p>")
