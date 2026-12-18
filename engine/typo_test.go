@@ -29,7 +29,7 @@ func newTypoSim(t *testing.T, on bool) *sim {
 	}
 	return newSim(t, Config{
 		Dictionaries:   []Dictionary{NewJisyo(path, "utf-8"), testDict},
-		TypoCorrection: new(on),
+		TypoCorrection: on,
 	})
 }
 
@@ -252,7 +252,7 @@ func TestTypoFix(t *testing.T) {
 	}
 
 	// Without a file, nothing is learned.
-	s = newSim(t, Config{TypoCorrection: new(true), TypoFile: "-"})
+	s = newSim(t, Config{TypoCorrection: true, TypoFile: "-"})
 	if s.p.c.lib.typoFixes != nil {
 		t.Error("a file of fixes")
 	}

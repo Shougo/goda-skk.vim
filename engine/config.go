@@ -99,7 +99,7 @@ type Config struct {
 	// dictionary that its keys typed may have been meant for, a key off
 	// ("でんさ" typed "denhsa" gets 電車 of でんしゃ), before the
 	// registration (default false).
-	TypoCorrection *bool
+	TypoCorrection bool
 	// TypoFile keeps the typos fixed by typing again, with
 	// TypoCorrection, in JSON Lines (default: UserDictionary with ".typo";
 	// "-" for none): a conversion given up (<C-g>, or back to the
@@ -167,9 +167,6 @@ func (c *Config) fillDefaults() {
 		if *p == nil {
 			*p = new(true)
 		}
-	}
-	if c.TypoCorrection == nil {
-		c.TypoCorrection = new(false)
 	}
 }
 

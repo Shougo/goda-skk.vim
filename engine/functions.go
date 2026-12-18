@@ -316,7 +316,7 @@ func henkanFirst(c *Context, key string) {
 	c.lib.trace = nil
 	s.candidates = c.lib.lookupOkuri(c.ctx, s.mode.henkanType(), s.word, s.okuri(), c.before)
 	s.trace, c.lib.trace = c.lib.trace, nil
-	if *c.cfg.TypoCorrection {
+	if c.cfg.TypoCorrection {
 		c.typoFixCandidate()
 		if len(s.candidates) == 0 {
 			typoCandidates(c)

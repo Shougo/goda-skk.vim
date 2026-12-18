@@ -70,7 +70,7 @@ func New(cfg Config) (*Plugin, error) {
 		lib.order = newCandidateOrder(cfg.OrderFile)
 		lib.order.logf = log.Printf
 	}
-	if *cfg.TypoCorrection && cfg.TypoFile != "" && cfg.TypoFile != "-" {
+	if cfg.TypoCorrection && cfg.TypoFile != "" && cfg.TypoFile != "-" {
 		lib.typoFixes = newTypoFixes(cfg.TypoFile)
 		lib.typoFixes.logf = log.Printf
 	}

@@ -556,9 +556,8 @@ TypoFile		With TypoCorrection, a file of JSON Lines that keeps
 			halves the count, and at 0 the fix is forgotten.
 			The file keeps the readings, not the keys typed.
 
-The fields that default to true, TypoCorrection, the markers and
-ShowCandidatesCount are pointers: `ImmediatelyCancel: new(false)`,
-`TypoCorrection: new(true)`, `MarkerHenkan: new("")`,
+The fields that default to true, the markers and ShowCandidatesCount are
+pointers: `ImmediatelyCancel: new(false)`, `MarkerHenkan: new("")`,
 `ShowCandidatesCount: new(0)`.
 
 skkeleton's register_kanatable() and register_keymap() are written as: >go
