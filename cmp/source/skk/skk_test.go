@@ -1,6 +1,7 @@
 package skk
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"github.com/Shougo/goda-cmp.vim/cmp"
 
 	"github.com/Shougo/goda-skk.vim/cmp/source/internal/sourcetest"
+	"github.com/Shougo/goda-skk.vim/engine"
 )
 
 func TestSource(t *testing.T) {
@@ -224,5 +226,26 @@ func TestTypo(t *testing.T) {
 	e.Type("Kanki")
 	if got := sourcetest.Words(e.Gather(New(e.P, Params{}))); len(got) != 0 {
 		t.Errorf("without typo: %v", got)
+	}
+}
+
+// server completes any reading, as dictionary/karukan does.
+type server struct{}
+
+func (server) Lookup(context.Context, engine.HenkanType, string) ([]string, error) { return nil, nil }
+func (server) Complete(context.Context, string) ([]engine.Entry, error)            { return nil, nil }
+func (server) CompleteContext(_ context.Context, reading, _ string) ([]engine.Entry, error) {
+	return []engine.Entry{{Word: reading, Candidates: []string{reading + "!", reading + "?"}}}, nil
+}
+
+func TestTypoServer(t *testing.T) {
+	e := sourcetest.NewWithDictionaries(t, nil, server{})
+	s := New(e.P, Params{Typo: true})
+	e.Line = "x"
+	e.Type("Kanki")
+	g := e.Gather(s)
+	// The corrections after the first item of the server.
+	if got := sourcetest.Words(g); !slices.Equal(got, []string{"かんき!", "漢字", "感じ", "かんじ", "かんき?"}) {
+		t.Errorf("gather: %v %q", got, sourcetest.Menus(g))
 	}
 }

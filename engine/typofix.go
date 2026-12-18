@@ -236,8 +236,7 @@ func (c *Context) typoFixCandidate() {
 	if e.Count >= typoFixFirst {
 		pos = 0
 	}
-	s.candidates = slices.Insert(s.candidates, pos, e.Word)
-	s.readings = map[int]string{pos: e.Fix}
+	s.insertCandidates(pos, e.Fix, []string{e.Word})
 }
 
 // confirmTypoFix learns the fix of a candidate of reading confirmed, or

@@ -257,3 +257,49 @@ func TestTypoFix(t *testing.T) {
 		t.Error("a file of fixes")
 	}
 }
+
+// convertAll is a dictionary that converts any reading, as karukan does.
+type convertAll struct{}
+
+func (convertAll) Lookup(_ context.Context, typ HenkanType, word string) ([]string, error) {
+	if word == "がっこお" {
+		return []string{"学校お", "学校"}, nil
+	}
+	return []string{word + "!"}, nil
+}
+
+func (convertAll) Complete(context.Context, string) ([]Entry, error) { return nil, nil }
+
+func TestTypoCorrectionFallback(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "SKK-JISYO.typo")
+	if err := os.WriteFile(path, []byte(typoJisyo+"がっこう /学校/學校/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		d    Dictionary
+		want []string
+	}{
+		// Only the Fallback dictionary converts the reading: the
+		// corrections after its first candidate.
+		{Fallback(convertAll{}), []string{"でんさ!", "電車"}},
+		// Another dictionary does: no corrections.
+		{convertAll{}, []string{"でんさ!"}},
+	} {
+		s := newSim(t, Config{Dictionaries: []Dictionary{NewJisyo(path, "utf-8"), tc.d}, TypoCorrection: true})
+		s.typ("Denhsa ")
+		if !slices.Equal(s.p.c.state.candidates, tc.want) {
+			t.Errorf("%T: %q", tc.d, s.p.c.state.candidates)
+		}
+		s.typ("<c-g>")
+	}
+	// Not twice what the Fallback dictionary gave.
+	s := newSim(t, Config{Dictionaries: []Dictionary{NewJisyo(path, "utf-8"), Fallback(convertAll{})}, TypoCorrection: true})
+	s.typ("Gakkoo ")
+	if got := s.p.c.state.candidates; !slices.Equal(got, []string{"学校お", "學校", "学校"}) {
+		t.Errorf("%q", got)
+	}
+	s.typ(" ")
+	if got := s.preedit(); got != "▼學校" || !slices.Equal(s.res.Popup, []string{"→がっこう"}) {
+		t.Errorf("%q %q", got, s.res.Popup)
+	}
+}

@@ -303,6 +303,13 @@ func (l *library) lookup(ctx context.Context, typ HenkanType, word string, befor
 // lookupOkuri is lookup with the okurigana typed of a reading with
 // okurigana, for an OkuriDictionary ("": unknown).
 func (l *library) lookupOkuri(ctx context.Context, typ HenkanType, word, okuri string, before func() string) []string {
+	out, _ := l.lookupWith(ctx, typ, word, okuri, false, before)
+	return out
+}
+
+// lookupFallback is lookupOkuri, and whether the candidates are those of a
+// Fallback dictionary, the others giving none.
+func (l *library) lookupFallback(ctx context.Context, typ HenkanType, word, okuri string, before func() string) ([]string, bool) {
 	return l.lookupWith(ctx, typ, word, okuri, false, before)
 }
 
@@ -311,12 +318,13 @@ func (l *library) lookupOkuri(ctx context.Context, typ HenkanType, word, okuri s
 // looked up as without it. The completion splits a reading every way, at
 // every key: an OkuriDictionary (karukan) would be asked for each.
 func (l *library) lookupBlocks(ctx context.Context, word, okuri string) []string {
-	return l.lookupWith(ctx, OkuriAri, word, okuri, true, nil)
+	out, _ := l.lookupWith(ctx, OkuriAri, word, okuri, true, nil)
+	return out
 }
 
-// lookupWith is lookupOkuri, okuri for the okuri blocks only with
+// lookupWith is lookupFallback, okuri for the okuri blocks only with
 // blocksOnly.
-func (l *library) lookupWith(ctx context.Context, typ HenkanType, word, okuri string, blocksOnly bool, before func() string) []string {
+func (l *library) lookupWith(ctx context.Context, typ HenkanType, word, okuri string, blocksOnly bool, before func() string) ([]string, bool) {
 	q := lookupQuery{l: l, typ: typ, word: word, okuri: okuri, typed: okuri}
 	x := lookupScratch{before: before, seen: map[string]int{}, learned: map[string]bool{}}
 	if blocksOnly {
@@ -331,6 +339,7 @@ func (l *library) lookupWith(ctx context.Context, typ HenkanType, word, okuri st
 	}
 	pattern := numberWord(word)
 	var rankers []int
+	fellBack := false
 	for i, d := range l.all() {
 		if i == 1 && l.user != nil {
 			q.learnedFirst = len(f.out) > 0
@@ -344,6 +353,7 @@ func (l *library) lookupWith(ctx context.Context, typ HenkanType, word, okuri st
 			rankers = append(rankers, i)
 			continue
 		}
+		fellBack = fellBack || opt.fallback
 		q.lookupIn(ctx, &f, &x, dictionaryName(i, d), d, opt, pattern)
 	}
 	q.lookupInflected(ctx, &f, &x)
@@ -363,7 +373,7 @@ func (l *library) lookupWith(ctx context.Context, typ HenkanType, word, okuri st
 	f.out = l.order.apply(typ, word, f.out)
 	l.remember(typ, word, x.unlearned(f.out), true)
 	q.finishTrace(&f, &x)
-	return f.out
+	return f.out, fellBack && len(f.out) > 0
 }
 
 // lookupQuery is one lookup of lookupWith: what is asked, and where it

@@ -83,6 +83,12 @@ func New(t *testing.T) *Editor {
 // NewWithKeymaps is New with the keymaps (engine.Config.Keymaps).
 func NewWithKeymaps(t *testing.T, keymaps map[string]map[string]string) *Editor {
 	t.Helper()
+	return NewWithDictionaries(t, keymaps)
+}
+
+// NewWithDictionaries is NewWithKeymaps with dictionaries after the file.
+func NewWithDictionaries(t *testing.T, keymaps map[string]map[string]string, dicts ...engine.Dictionary) *Editor {
+	t.Helper()
 	dir := t.TempDir()
 	jisyo := filepath.Join(dir, "SKK-JISYO")
 	if err := os.WriteFile(jisyo, []byte(";; okuri-ari entries.\nおくr /送/贈/\n;; okuri-nasi entries.\nかんじ /漢字/感じ;feeling/\nかんがえ /考え/\n"), 0o600); err != nil {
@@ -92,7 +98,7 @@ func NewWithKeymaps(t *testing.T, keymaps map[string]map[string]string) *Editor 
 	if err := d.Init(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	p, err := engine.New(engine.Config{Dictionaries: []engine.Dictionary{d}, UserDictionary: filepath.Join(dir, "user"), Keymaps: keymaps})
+	p, err := engine.New(engine.Config{Dictionaries: append([]engine.Dictionary{d}, dicts...), UserDictionary: filepath.Join(dir, "user"), Keymaps: keymaps})
 	if err != nil {
 		t.Fatal(err)
 	}

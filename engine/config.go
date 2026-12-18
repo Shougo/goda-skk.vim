@@ -98,7 +98,8 @@ type Config struct {
 	// gets those of the readings in the dictionary files and the user
 	// dictionary that its keys typed may have been meant for, a key off
 	// ("でんさ" typed "denhsa" gets 電車 of でんしゃ), before the
-	// registration (default false).
+	// registration (default false); a reading that only a Fallback
+	// dictionary converts, after its first candidate.
 	TypoCorrection bool
 	// TypoFile keeps the typos fixed by typing again, with
 	// TypoCorrection, in JSON Lines (default: UserDictionary with ".typo";

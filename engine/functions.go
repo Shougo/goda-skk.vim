@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -314,11 +315,12 @@ func henkanFirst(c *Context, key string) {
 	}
 	c.startTypoAttempt()
 	c.lib.trace = nil
-	s.candidates = c.lib.lookupOkuri(c.ctx, s.mode.henkanType(), s.word, s.okuri(), c.before)
+	var fellBack bool
+	s.candidates, fellBack = c.lib.lookupFallback(c.ctx, s.mode.henkanType(), s.word, s.okuri(), c.before)
 	s.trace, c.lib.trace = c.lib.trace, nil
 	if c.cfg.TypoCorrection {
 		c.typoFixCandidate()
-		if len(s.candidates) == 0 {
+		if len(s.candidates) == 0 || fellBack {
 			typoCandidates(c)
 		}
 	}
@@ -327,7 +329,9 @@ func henkanFirst(c *Context, key string) {
 
 // typoCandidates are, for a reading without okurigana that has no
 // candidates, those of the readings its keys may have been meant for
-// (Config.TypoCorrection): they come before the registration.
+// (Config.TypoCorrection): they come before the registration. A reading
+// that only a Fallback dictionary converts (dictionary/karukan, which
+// converts any reading) gets them after its first candidate.
 func typoCandidates(c *Context) {
 	s := &c.state
 	if s.mode != modeOkuriNasi || s.affix != affixNone || s.directInput {
@@ -337,15 +341,37 @@ func typoCandidates(c *Context) {
 	if !ok {
 		return
 	}
+	pos := min(1, len(s.candidates))
 	for _, r := range c.lib.typoReadings(c.ctx, s.table, raw, s.word, typoMaxReadings, true) {
+		var cands []string
 		for _, cand := range c.lib.lookup(c.ctx, OkuriNasi, r.reading, c.before) {
-			if s.readings == nil {
-				s.readings = map[int]string{}
+			// Not again what the Fallback dictionary gave.
+			if !slices.ContainsFunc(s.candidates, func(c string) bool { return candidateWord(c) == candidateWord(cand) }) {
+				cands = append(cands, cand)
 			}
-			s.readings[len(s.candidates)] = r.reading
-			s.candidates = append(s.candidates, cand)
 		}
+		s.insertCandidates(pos, r.reading, cands)
+		pos += len(cands)
 	}
+}
+
+// insertCandidates puts cands of reading at pos of the candidates.
+func (s *state) insertCandidates(pos int, reading string, cands []string) {
+	if len(cands) == 0 {
+		return
+	}
+	readings := map[int]string{}
+	for i, r := range s.readings {
+		if i >= pos {
+			i += len(cands)
+		}
+		readings[i] = r
+	}
+	for i := range cands {
+		readings[pos+i] = reading
+	}
+	s.readings = readings
+	s.candidates = slices.Insert(s.candidates, pos, cands...)
 }
 
 // typoMaxReadings is how many readings a typo is corrected to.

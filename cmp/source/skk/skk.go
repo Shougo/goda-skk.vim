@@ -30,6 +30,7 @@ package skk
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/Shougo/goda-cmp.vim/cmp"
@@ -59,7 +60,7 @@ type Params struct {
 	// ShowReading, the reading of those is split as SKK writes it
 	// ("おく*り" for 送り).
 	Okuri bool `json:"okuri"`
-	// Typo puts, after the others, the candidates of the readings that
+	// Typo puts, after the first item, the candidates of the readings that
 	// the keys typed may have been meant for, a key off, and each reading
 	// in hiragana, when no reading of a dictionary file or of the user
 	// dictionary starts with the reading typed (see
@@ -116,13 +117,18 @@ func (s source) Gather(ctx context.Context, _ sdk.Host, c *cmp.Context) (cmp.Gat
 			cs = append(cs, engine.OkuriCompletion{Reading: co.Reading, Candidate: co.Candidate})
 		}
 	}
-	// typo: from this index, the candidates of a typo corrected.
-	typo := len(cs)
+	// typo: the candidates of a typo corrected, from typoAt. The items
+	// before are those of the servers (no dictionary file has the
+	// reading): they come after the first (a conversion of the reading
+	// typed by dictionary/karukan).
+	var typo []engine.OkuriCompletion
 	if s.params.Typo {
 		for _, co := range s.p.CompleteTypo(ctx, r) {
-			cs = append(cs, engine.OkuriCompletion{Reading: co.Reading, Candidate: co.Candidate, Order: co.Order})
+			typo = append(typo, engine.OkuriCompletion{Reading: co.Reading, Candidate: co.Candidate, Order: co.Order})
 		}
 	}
+	typoAt := min(1, len(cs))
+	cs = slices.Insert(cs, typoAt, typo...)
 	// seen: the words put, which the others do not repeat (当たり of あたり,
 	// and of あたr with り).
 	seen := map[string]bool{}
@@ -155,7 +161,7 @@ func (s source) Gather(ctx context.Context, _ sdk.Host, c *cmp.Context) (cmp.Gat
 			it.Abbr = m + word
 		}
 		switch {
-		case i >= typo:
+		case typoAt <= i && i < typoAt+len(typo):
 			it.Menu = "→" + co.Reading
 		case s.params.ShowReading:
 			it.Menu = co.SplitReading()

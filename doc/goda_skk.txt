@@ -537,7 +537,10 @@ TypoCorrection		Correct a typo of a reading without okurigana that
 			that reading learns the candidate confirmed.  The
 			servers are not asked for the readings of the edits
 			(hundreds are checked), only for the candidates of
-			those found.  The edits follow the typo corrector of
+			those found.  A reading that only a Fallback
+			dictionary converts (|goda-skk-karukan|, which
+			converts any reading) gets them too, after its first
+			candidate.  The edits follow the typo corrector of
 			Mozlumi.
 
 TypoFile		With TypoCorrection, a file of JSON Lines that keeps
@@ -1192,7 +1195,9 @@ typo		Of "skk": when no reading of a dictionary file or of the
 		the others the candidates of the readings its keys may
 		have been meant for, a key off (as TypoCorrection,
 		|goda-skk-config|, whatever it is), and each reading in
-		hiragana, the most plausible reading first (false).  Their
+		hiragana, the most plausible reading first (false); after
+		the first item of the servers, which complete any reading
+		(CompleteLength of |goda-skk-karukan|).  Their
 		menu is the reading corrected: ▽かんき typed "kanki": 漢字,
 		感じ and かんじ, with "→かんじ".  The reading in hiragana
 		is not learned.  Not with romaji not yet kana (▽かんk).
