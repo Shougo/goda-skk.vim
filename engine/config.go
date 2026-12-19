@@ -103,8 +103,8 @@ type Config struct {
 	TypoCorrection bool
 	// TypoFile keeps the typos fixed by typing again, with
 	// TypoCorrection, in JSON Lines (default: UserDictionary with ".typo";
-	// "-" for none): a conversion given up (<C-g>, or back to the
-	// reading), then a reading a key or two off converted and confirmed,
+	// "-" for none): a conversion given up (<C-g>, back to the reading,
+	// or confirmed and deleted at once by backspaces), then a reading a key or two off converted and confirmed,
 	// learns the word confirmed for the reading typed first, and so does
 	// a candidate of a typo corrected confirmed. That reading
 	// typed again gets it second, and first once it was chosen 3 times;

@@ -19,6 +19,8 @@ const typoJisyo = `;; okuri-ari entries.
 かった /勝った/
 いっすん /一寸/
 いっしゅん /一瞬/
+しゅうえい /秀英/
+しゅうせい /修正/
 `
 
 func newTypoSim(t *testing.T, on bool) *sim {
@@ -339,4 +341,34 @@ func TestTypoCorrectionLearned(t *testing.T) {
 	s.typ("<c-j>")
 	conv("Sunkai ", "深海", "雲海")
 	s.typ("<c-g>")
+}
+
+// A conversion confirmed and deleted at once by backspaces is given up.
+func TestTypoFixDeleted(t *testing.T) {
+	for _, tc := range []struct {
+		keys    string
+		learned bool
+	}{
+		{"Syuuei <c-j><bs><bs>Syuusei <c-j>", true},
+		// Not all of it deleted.
+		{"Syuuei <c-j><bs>Syuusei <c-j>", false},
+		// Something typed after it.
+		{"Syuuei <c-j>a<bs><bs><bs>Syuusei <c-j>", false},
+		// Deleted, but another word typed.
+		{"Syuuei <c-j><bs><bs>Kaisya <c-j>", false},
+	} {
+		s := newTypoSim(t, true)
+		s.typ(tc.keys)
+		_, ok := s.p.c.lib.typoFixes.find("しゅうえい")
+		if ok != tc.learned {
+			t.Errorf("%q: learned %v", tc.keys, ok)
+		}
+		if !tc.learned {
+			continue
+		}
+		s.typ("Syuuei ")
+		if got := s.p.c.state.candidates; !slices.Equal(got, []string{"秀英", "修正"}) {
+			t.Errorf("%q: %q", tc.keys, got)
+		}
+	}
 }

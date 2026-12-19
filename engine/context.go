@@ -124,6 +124,7 @@ func (c *Context) kakutei(s string) {
 	if c.undo.typedOn != nil {
 		c.undo.typedOn.WriteString(s)
 	}
+	c.typoWritten(s)
 	c.pre.doKakutei(s)
 }
 

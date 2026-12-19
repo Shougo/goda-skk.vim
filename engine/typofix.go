@@ -15,7 +15,8 @@ import (
 )
 
 // The typos fixed by typing again (Config.TypoCorrection): a conversion
-// given up (<C-g>, or back to the reading) and the next reading, a key or
+// given up (<C-g>, back to the reading, or confirmed and deleted at once by
+// backspaces) and the next reading, a key or
 // two off, converted and confirmed, learn the fix: the word confirmed for
 // the reading typed first. So does a candidate of a typo corrected
 // confirmed. The reading typed again later gets the word,
@@ -184,6 +185,10 @@ func (f *typoFixes) weaken(typed string) {
 type typoAttempt struct {
 	reading, raw string
 	givenUp      bool
+	// confirmed is the text confirmed of the conversion, while only
+	// backspaces were written after it; deleted is how many.
+	confirmed string
+	deleted   int
 }
 
 // typoRetry is a fix being typed: the reading typed first and the reading
@@ -219,6 +224,30 @@ func (c *Context) startTypoAttempt() {
 func (c *Context) giveUpTypoAttempt() {
 	if c.typoLast != nil && c.state.word == c.typoLast.reading {
 		c.typoLast.givenUp = true
+	}
+}
+
+// confirmTypoAttempt: text was confirmed of the conversion. Deleted by
+// backspaces right after, the conversion is given up as with <C-g>.
+func (c *Context) confirmTypoAttempt(text string) {
+	if c.typoLast != nil && c.state.word == c.typoLast.reading {
+		c.typoLast.confirmed, c.typoLast.deleted = text, 0
+	}
+}
+
+// typoWritten is told that s was written to the buffer: a backspace after
+// the text of the conversion confirmed counts, anything else ends it.
+func (c *Context) typoWritten(s string) {
+	a := c.typoLast
+	if a == nil || a.confirmed == "" || s == "" {
+		return
+	}
+	if s != "\b" {
+		a.confirmed = ""
+		return
+	}
+	if a.deleted++; a.deleted >= graphemes(a.confirmed) {
+		a.givenUp, a.confirmed = true, ""
 	}
 }
 

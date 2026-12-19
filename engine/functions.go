@@ -546,6 +546,9 @@ func kakutei(c *Context) {
 		ret := candidateText(cand, s.affix) + s.converter.apply(s.okuriFeed)
 		snapshot := s.clone()
 		c.kakuteiWithUndoPoint(ret)
+		if cand != "" {
+			c.confirmTypoAttempt(ret)
+		}
 		// What kakuteiUndo needs to take it back; and a conversion that
 		// kakuteiUndo took back puts the cursor back where it was.
 		c.recordKakutei(ret, snapshot)

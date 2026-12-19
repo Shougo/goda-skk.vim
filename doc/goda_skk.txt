@@ -546,8 +546,9 @@ TypoCorrection		Correct a typo of a reading without okurigana that
 TypoFile		With TypoCorrection, a file of JSON Lines that keeps
 			the typos fixed by typing again (default:
 			UserDictionary with ".typo"; "-" for none).  A
-			conversion given up (<C-g>, or back to the reading
-			with "x"), then a reading a key or two off converted
+			conversion given up (<C-g>, back to the reading with
+			"x", or confirmed and deleted at once with <BS>),
+			then a reading a key or two off converted
 			and confirmed, learns the word confirmed for the
 			reading typed first: "issunn" (一寸) given up, then
 			"issyunn" confirmed as 一瞬, learns 一瞬 for いっすん.
