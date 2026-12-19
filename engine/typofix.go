@@ -17,7 +17,8 @@ import (
 // The typos fixed by typing again (Config.TypoCorrection): a conversion
 // given up (<C-g>, or back to the reading) and the next reading, a key or
 // two off, converted and confirmed, learn the fix: the word confirmed for
-// the reading typed first. The reading typed again later gets the word,
+// the reading typed first. So does a candidate of a typo corrected
+// confirmed. The reading typed again later gets the word,
 // second, and first once it was chosen typoFixFirst times; a candidate of
 // the reading itself confirmed instead halves its count, and a count of 0
 // forgets it (as the typos fixed by the user in Mozlumi,
@@ -247,10 +248,8 @@ func (c *Context) confirmTypoFix(reading, cand string) {
 	case c.typoRetry != nil && reading == c.typoRetry.fix:
 		c.lib.typoFixes.learn(c.typoRetry.typed, reading, candidateWord(cand))
 	case reading != s.word:
-		// The fix learned, chosen again.
-		if e, ok := c.lib.typoFixes.find(s.word); ok && e.Fix == reading && e.Word == candidateWord(cand) {
-			c.lib.typoFixes.learn(s.word, reading, e.Word)
-		}
+		// A typo corrected, or the fix learned, chosen.
+		c.lib.typoFixes.learn(s.word, reading, candidateWord(cand))
 	default:
 		if _, ok := c.lib.typoFixes.find(s.word); ok {
 			c.lib.typoFixes.weaken(s.word)

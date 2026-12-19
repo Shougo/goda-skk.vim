@@ -551,7 +551,8 @@ TypoFile		With TypoCorrection, a file of JSON Lines that keeps
 			and confirmed, learns the word confirmed for the
 			reading typed first: "issunn" (一寸) given up, then
 			"issyunn" confirmed as 一瞬, learns 一瞬 for いっすん.
-			That reading converted again gets the word second
+			So does a candidate of a typo corrected confirmed
+			(予定 of よちえ typed "yotie").  That reading converted again gets the word second
 			("→いっしゅん" in the popup), and first once it was
 			chosen 3 times, so that a typo you keep making is
 			converted right even if you do not look.  A

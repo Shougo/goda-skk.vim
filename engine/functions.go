@@ -319,8 +319,11 @@ func henkanFirst(c *Context, key string) {
 	s.candidates, fellBack = c.lib.lookupFallback(c.ctx, s.mode.henkanType(), s.word, s.okuri(), c.before)
 	s.trace, c.lib.trace = c.lib.trace, nil
 	if c.cfg.TypoCorrection {
+		// Corrected when no dictionary but a Fallback one has the
+		// reading, whatever was learned for it.
+		correct := len(s.candidates) == 0 || fellBack
 		c.typoFixCandidate()
-		if len(s.candidates) == 0 || fellBack {
+		if correct {
 			typoCandidates(c)
 		}
 	}

@@ -303,3 +303,40 @@ func TestTypoCorrectionFallback(t *testing.T) {
 		t.Errorf("%q %q", got, s.res.Popup)
 	}
 }
+
+func TestTypoCorrectionLearned(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "SKK-JISYO.typo")
+	if err := os.WriteFile(path, []byte(typoJisyo+"よてい /予定/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := newSim(t, Config{Dictionaries: []Dictionary{NewJisyo(path, "utf-8"), Fallback(convertAll{})}, TypoCorrection: true})
+	conv := func(keys string, want ...string) {
+		t.Helper()
+		s.typ(keys)
+		if got := s.p.c.state.candidates; !slices.Equal(got, want) {
+			t.Errorf("%q: %q", keys, got)
+		}
+	}
+	// A typo corrected, chosen 3 times: first.
+	for range 3 {
+		conv("Yotie ", "よちえ!", "予定")
+		s.typ(" <c-j>")
+	}
+	conv("Yotie ", "予定", "よちえ!")
+	s.typ("<c-j>")
+	// The reading itself chosen: second again.
+	conv("Yotie ", "予定", "よちえ!")
+	s.typ(" <c-j>")
+	conv("Yotie ", "よちえ!", "予定")
+	s.typ("<c-g>")
+
+	// No candidates: the others corrected too, after the one learned.
+	if err := os.WriteFile(path, []byte(typoJisyo+"うんかい /雲海/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s = newSim(t, Config{Dictionaries: []Dictionary{NewJisyo(path, "utf-8")}, TypoCorrection: true})
+	conv("Sunkai ", "深海", "雲海")
+	s.typ("<c-j>")
+	conv("Sunkai ", "深海", "雲海")
+	s.typ("<c-g>")
+}
