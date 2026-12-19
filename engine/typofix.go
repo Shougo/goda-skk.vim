@@ -286,3 +286,19 @@ func keyDistance(a, b string) int {
 	}
 	return d[len(a)][len(b)]
 }
+
+// TypoDone is told that a candidate of reading was chosen for the reading
+// typed, among candidates of a typo corrected (Plugin.CompleteTypo): as
+// in a conversion, a typo corrected chosen is learned in Config.TypoFile,
+// and a candidate of the reading itself weakens the fix learned for it.
+func (p *Plugin) TypoDone(typed, reading, candidate string) {
+	f := p.lib.typoFixes
+	if f == nil || typed == "" {
+		return
+	}
+	if reading != typed {
+		f.learn(typed, reading, candidateWord(candidate))
+	} else if _, ok := f.find(typed); ok {
+		f.weaken(typed)
+	}
+}

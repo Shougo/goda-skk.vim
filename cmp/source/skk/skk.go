@@ -44,6 +44,9 @@ type data struct {
 	reading   string
 	candidate string
 	inserted  string
+	// typed is the reading typed, when the items have candidates of a
+	// typo corrected (Params.Typo): for engine.Plugin.TypoDone.
+	typed string
 }
 
 // Params are the parameters of the source, set from Vim script
@@ -65,7 +68,9 @@ type Params struct {
 	// in hiragana, when no reading of a dictionary file or of the user
 	// dictionary starts with the reading typed (see
 	// engine.Plugin.CompleteTypo): their menu is the reading corrected
-	// ("→でんしゃ" for "でんさ" typed "denhsa").
+	// ("→でんしゃ" for "でんさ" typed "denhsa"). With
+	// engine.Config.TypoCorrection, the one chosen is learned in its
+	// TypoFile (see engine.Plugin.TypoDone).
 	Typo bool `json:"typo"`
 }
 
@@ -144,7 +149,10 @@ func (s source) Gather(ctx context.Context, _ sdk.Host, c *cmp.Context) (cmp.Gat
 			}
 			seen[word] = true
 		}
-		d := data{engine.OkuriNasi, co.Reading, co.Candidate, word}
+		d := data{typ: engine.OkuriNasi, reading: co.Reading, candidate: co.Candidate, inserted: word}
+		if len(typo) > 0 && co.Okuri == "" {
+			d.typed = r.Kana
+		}
 		if co.Okuri != "" {
 			d.typ = engine.OkuriAri
 		}
@@ -175,6 +183,9 @@ func (s source) Gather(ctx context.Context, _ sdk.Host, c *cmp.Context) (cmp.Gat
 func (s source) OnCompleteDone(ctx context.Context, h sdk.Host, a cmp.DoneArgs) error {
 	if d, ok := a.Item.UserData.(data); ok {
 		s.p.CompleteDone(ctx, h, d.typ, d.reading, d.candidate, d.inserted)
+		if d.typed != "" {
+			s.p.TypoDone(d.typed, d.reading, d.candidate)
+		}
 	}
 	return nil
 }

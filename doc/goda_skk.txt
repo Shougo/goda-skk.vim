@@ -1202,6 +1202,9 @@ typo		Of "skk": when no reading of a dictionary file or of the
 		menu is the reading corrected: ▽かんき typed "kanki": 漢字,
 		感じ and かんじ, with "→かんじ".  The reading in hiragana
 		is not learned.  Not with romaji not yet kana (▽かんk).
+		With TypoCorrection, a candidate chosen is counted in
+		TypoFile as in a conversion: chosen 3 times, it comes first
+		when the reading typed is converted.
 >vim
 	call goda_cmp#patch_global(#{sourceParams: #{
 	      \   skk: #{typo: v:true},

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Shougo/goda-cmp.vim/cmp"
@@ -247,5 +248,27 @@ func TestTypoServer(t *testing.T) {
 	// The corrections after the first item of the server.
 	if got := sourcetest.Words(g); !slices.Equal(got, []string{"かんき!", "漢字", "感じ", "かんじ", "かんき?"}) {
 		t.Errorf("gather: %v %q", got, sourcetest.Menus(g))
+	}
+}
+
+// A candidate of a typo corrected chosen is learned as one confirmed in a
+// conversion: chosen 3 times, it comes first when converted.
+func TestTypoDone(t *testing.T) {
+	e := sourcetest.NewWithConfig(t, engine.Config{TypoCorrection: true})
+	s := New(e.P, Params{Typo: true})
+	for range 3 {
+		e.Line = "x"
+		e.Type("Kanki")
+		g := e.Gather(s)
+		i := slices.Index(sourcetest.Words(g), "感じ")
+		e.Accept(s, g.Items[i], "x感じ")
+	}
+	e.Type("Kanki ")
+	if !strings.HasSuffix(e.Line, "感じ") {
+		t.Errorf("converted: %q", e.Line)
+	}
+	b, err := os.ReadFile(filepath.Join(e.Dir, "user.typo"))
+	if err != nil || !strings.Contains(string(b), `"count":3`) {
+		t.Errorf("file %q %v", b, err)
 	}
 }

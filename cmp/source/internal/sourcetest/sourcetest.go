@@ -89,6 +89,13 @@ func NewWithKeymaps(t *testing.T, keymaps map[string]map[string]string) *Editor 
 // NewWithDictionaries is NewWithKeymaps with dictionaries after the file.
 func NewWithDictionaries(t *testing.T, keymaps map[string]map[string]string, dicts ...engine.Dictionary) *Editor {
 	t.Helper()
+	return NewWithConfig(t, engine.Config{Keymaps: keymaps, Dictionaries: dicts})
+}
+
+// NewWithConfig is New with cfg: its Dictionaries after the file, and the
+// user dictionary in Dir.
+func NewWithConfig(t *testing.T, cfg engine.Config) *Editor {
+	t.Helper()
 	dir := t.TempDir()
 	jisyo := filepath.Join(dir, "SKK-JISYO")
 	if err := os.WriteFile(jisyo, []byte(";; okuri-ari entries.\nおくr /送/贈/\n;; okuri-nasi entries.\nかんじ /漢字/感じ;feeling/\nかんがえ /考え/\n"), 0o600); err != nil {
@@ -98,7 +105,9 @@ func NewWithDictionaries(t *testing.T, keymaps map[string]map[string]string, dic
 	if err := d.Init(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	p, err := engine.New(engine.Config{Dictionaries: append([]engine.Dictionary{d}, dicts...), UserDictionary: filepath.Join(dir, "user"), Keymaps: keymaps})
+	cfg.Dictionaries = append([]engine.Dictionary{d}, cfg.Dictionaries...)
+	cfg.UserDictionary = filepath.Join(dir, "user")
+	p, err := engine.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
