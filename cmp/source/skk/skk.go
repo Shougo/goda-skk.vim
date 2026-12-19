@@ -70,7 +70,9 @@ type Params struct {
 	// engine.Plugin.CompleteTypo): their menu is the reading corrected
 	// ("→でんしゃ" for "でんさ" typed "denhsa"). With
 	// engine.Config.TypoCorrection, the one chosen is learned in its
-	// TypoFile (see engine.Plugin.TypoDone).
+	// TypoFile (see engine.Plugin.TypoDone): it comes first among them,
+	// also for a reading of a dictionary file, and they come first once
+	// it was chosen 3 times.
 	Typo bool `json:"typo"`
 }
 
@@ -125,7 +127,8 @@ func (s source) Gather(ctx context.Context, _ sdk.Host, c *cmp.Context) (cmp.Gat
 	// typo: the candidates of a typo corrected, from typoAt. The items
 	// before are those of the servers (no dictionary file has the
 	// reading): they come after the first (a conversion of the reading
-	// typed by dictionary/karukan).
+	// typed by dictionary/karukan), or first once the fix learned was
+	// chosen often enough (as in a conversion).
 	var typo []engine.OkuriCompletion
 	if s.params.Typo {
 		for _, co := range s.p.CompleteTypo(ctx, r) {
@@ -133,6 +136,9 @@ func (s source) Gather(ctx context.Context, _ sdk.Host, c *cmp.Context) (cmp.Gat
 		}
 	}
 	typoAt := min(1, len(cs))
+	if len(typo) > 0 && s.p.TypoFirst(r.Kana) {
+		typoAt = 0
+	}
 	cs = slices.Insert(cs, typoAt, typo...)
 	// seen: the words put, which the others do not repeat (当たり of あたり,
 	// and of あたr with り).

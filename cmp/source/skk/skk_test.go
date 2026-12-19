@@ -272,3 +272,35 @@ func TestTypoDone(t *testing.T) {
 		t.Errorf("file %q %v", b, err)
 	}
 }
+
+// The fix learned comes first among the corrections, and first of all once
+// chosen 3 times.
+func TestTypoOrder(t *testing.T) {
+	e := sourcetest.NewWithConfig(t, engine.Config{TypoCorrection: true, Dictionaries: []engine.Dictionary{server{}}})
+	s := New(e.P, Params{Typo: true})
+	gather := func() []string {
+		e.Line = "x"
+		e.Type("Kanki")
+		return sourcetest.Words(e.Gather(s))
+	}
+	want := [][]string{
+		{"かんき!", "漢字", "感じ", "かんじ", "かんき?"},
+		{"かんき!", "感じ", "漢字", "かんじ", "かんき?"},
+		{"かんき!", "感じ", "漢字", "かんじ", "かんき?"},
+		{"感じ", "漢字", "かんじ", "かんき!", "かんき?"},
+	}
+	for n, w := range want {
+		got := gather()
+		if !slices.Equal(got, w) {
+			t.Errorf("chosen %d times: %v", n, got)
+		}
+		g := e.Gather(s)
+		e.Accept(s, g.Items[slices.Index(got, "感じ")], "x感じ")
+	}
+	// The reading itself chosen: after the first again.
+	got := gather()
+	e.Accept(s, e.Gather(s).Items[slices.Index(got, "かんき!")], "xかんき!")
+	if got := gather(); got[0] != "かんき!" || got[1] != "感じ" {
+		t.Errorf("weakened: %v", got)
+	}
+}

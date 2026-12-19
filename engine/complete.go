@@ -61,19 +61,40 @@ func (p *Plugin) Reading() (Reading, bool) {
 // Config.TypoCorrection, whatever it is), the most plausible reading
 // first: its candidates, and the reading itself in hiragana last
 // (CompleteDone does not learn it). Not with romaji not yet kana.
+//
+// The fix learned for the reading typed (Config.TypoFile) comes first, and
+// whatever the dictionaries have: see TypoFirst for where it goes.
 func (p *Plugin) CompleteTypo(ctx context.Context, r Reading) []Completion {
-	if r.Feed != "" || r.Raw == "" || p.lib.hasLocalPrefix(ctx, r.Kana) {
+	if r.Feed != "" {
 		return nil
 	}
 	order := p.lib.order.orders()
 	var out []Completion
+	fix, learned := p.lib.typoFixes.find(r.Kana)
+	if learned {
+		out = append(out, Completion{fix.Fix, fix.Word, order(OkuriNasi, fix.Fix, fix.Word)})
+	}
+	if r.Raw == "" || p.lib.hasLocalPrefix(ctx, r.Kana) {
+		return out
+	}
 	for _, t := range p.lib.typoReadings(ctx, p.cfg.KanaTable, r.Raw, r.Kana, typoMaxReadings, false) {
 		for _, c := range p.lib.lookup(ctx, OkuriNasi, t.reading, nil) {
+			if learned && t.reading == fix.Fix && candidateWord(c) == fix.Word {
+				continue
+			}
 			out = append(out, Completion{t.reading, c, order(OkuriNasi, t.reading, candidateWord(c))})
 		}
 		out = append(out, Completion{Reading: t.reading, Candidate: t.reading})
 	}
 	return out
+}
+
+// TypoFirst reports whether the fix learned for the reading typed was
+// chosen often enough to come first (as in a conversion): the candidates
+// of CompleteTypo go before the others then, after the first otherwise.
+func (p *Plugin) TypoFirst(typed string) bool {
+	fix, ok := p.lib.typoFixes.find(typed)
+	return ok && fix.Count >= typoFixFirst
 }
 
 // Complete returns the candidates of the readings that start with r (and go
