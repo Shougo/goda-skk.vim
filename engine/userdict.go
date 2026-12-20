@@ -1,12 +1,12 @@
 package engine
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 )
@@ -25,11 +25,68 @@ type UserDictionary struct {
 	j       *jisyo
 	modTime time.Time
 	logf    func(format string, args ...any)
-	// ariAt and nasiAt order the readings, the latest learned the largest:
-	// those of the file from its lines (the top is 0, the next -1, ...),
-	// those learned after from 1.
-	ariAt, nasiAt map[string]int64
-	next          int64
+	// ari and nasi order the readings of each section.
+	ari, nasi *readingOrder
+	next      int64
+	// size is about that of the file written last, to write the next
+	// without growing the buffer.
+	size int
+}
+
+// readingOrder orders the readings of a section of the user dictionary,
+// the latest learned first. at gives each its place, the latest the
+// largest: those of the file from its lines (the top is 0, the next -1,
+// ...), those learned after from 1 (next). words are the readings in this
+// order, which the file is written in: kept so, so that writing it sorts
+// nothing (sorting a user dictionary of 20000 readings at each conversion
+// took 10 ms).
+type readingOrder struct {
+	at    map[string]int64
+	words []string
+}
+
+// newReadingOrder is the order of lines, the readings of a section in the
+// order of their lines (each once).
+func newReadingOrder(lines []string) *readingOrder {
+	o := &readingOrder{at: make(map[string]int64, len(lines)), words: lines}
+	for i, w := range lines {
+		o.at[w] = -int64(i)
+	}
+	return o
+}
+
+// index is the place of word in words, or -1.
+func (o *readingOrder) index(word string) int {
+	at, ok := o.at[word]
+	if !ok {
+		return -1
+	}
+	i, found := slices.BinarySearchFunc(o.words, at, func(w string, at int64) int {
+		return cmp.Compare(at, o.at[w])
+	})
+	if !found {
+		return -1
+	}
+	return i
+}
+
+// toTop puts word first, at next.
+func (o *readingOrder) toTop(word string, next int64) {
+	if i := o.index(word); i >= 0 {
+		copy(o.words[1:i+1], o.words[:i])
+		o.words[0] = word
+	} else {
+		o.words = slices.Insert(o.words, 0, word)
+	}
+	o.at[word] = next
+}
+
+// remove takes word out.
+func (o *readingOrder) remove(word string) {
+	if i := o.index(word); i >= 0 {
+		o.words = slices.Delete(o.words, i, i+1)
+	}
+	delete(o.at, word)
 }
 
 // NewUserDictionary returns the user dictionary at path ("~/" is the home
@@ -43,22 +100,15 @@ func NewUserDictionary(path string) *UserDictionary {
 
 // setJisyo takes the entries of j, ordered by its lines.
 func (u *UserDictionary) setJisyo(j *jisyo) {
-	at := func(lines []string) map[string]int64 {
-		m := make(map[string]int64, len(lines))
-		for i, w := range lines {
-			m[w] = -int64(i)
-		}
-		return m
-	}
-	u.j, u.ariAt, u.nasiAt, u.next = j, at(j.ariLines), at(j.nasiLines), 1
+	u.j, u.ari, u.nasi, u.next = j, newReadingOrder(j.ariLines), newReadingOrder(j.nasiLines), 1
 	j.ariLines, j.nasiLines = nil, nil
 }
 
-func (u *UserDictionary) at(typ HenkanType) map[string]int64 {
+func (u *UserDictionary) order(typ HenkanType) *readingOrder {
 	if typ == OkuriAri {
-		return u.ariAt
+		return u.ari
 	}
-	return u.nasiAt
+	return u.nasi
 }
 
 // reload reads the file again when it changed.
@@ -111,7 +161,7 @@ func (u *UserDictionary) register(typ HenkanType, word, okuri, candidate string)
 	u.reload()
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.at(typ)[word] = u.next
+	u.order(typ).toTop(word, u.next)
 	u.next++
 	t := u.j.table(typ)
 	old := t[word]
@@ -135,7 +185,7 @@ func (u *UserDictionary) recency(word string) (int64, bool) {
 	if _, ok := u.j.okuriNasi[word]; !ok {
 		return 0, false
 	}
-	at, ok := u.nasiAt[word]
+	at, ok := u.nasi.at[word]
 	return at, ok
 }
 
@@ -145,7 +195,7 @@ func (u *UserDictionary) recency(word string) (int64, bool) {
 func (u *UserDictionary) recencyOkuri(word, okuri string) (int64, bool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	at, ok := u.ariAt[word]
+	at, ok := u.ari.at[word]
 	if !ok || len(u.j.lookupOkuri(word, okuri)) == 0 {
 		return 0, false
 	}
@@ -165,12 +215,46 @@ func (u *UserDictionary) Purge(typ HenkanType, word, candidate string) {
 	cs = withoutInBlocks(cs, w)
 	if len(cs) == 0 {
 		delete(t, word)
-		delete(u.at(typ), word)
+		u.order(typ).remove(word)
 		u.j.index()
 	} else {
 		t[word] = cs
 	}
 	u.save()
+}
+
+// writeEntries writes the lines of the entries of m in the order o, then
+// those not in it (none but in a test) by reading.
+func writeEntries(b *bytes.Buffer, m map[string][]string, o *readingOrder) {
+	line := func(w string, cs []string) {
+		b.WriteString(w)
+		b.WriteString(" /")
+		for _, c := range cs {
+			b.WriteString(c)
+			b.WriteByte('/')
+		}
+		b.WriteByte('\n')
+	}
+	n := 0
+	for _, w := range o.words {
+		if cs, ok := m[w]; ok {
+			line(w, cs)
+			n++
+		}
+	}
+	if n == len(m) {
+		return
+	}
+	var rest []string
+	for w := range m {
+		if _, ok := o.at[w]; !ok {
+			rest = append(rest, w)
+		}
+	}
+	slices.Sort(rest)
+	for _, w := range rest {
+		line(w, m[w])
+	}
 }
 
 // save writes the file (through a temporary file, so that a crash leaves
@@ -179,47 +263,19 @@ func (u *UserDictionary) save() {
 	if u.path == "" {
 		return
 	}
-	entries := func(m map[string][]string, at map[string]int64) []string {
-		words := make([]string, 0, len(m))
-		for w := range m {
-			words = append(words, w)
-		}
-		// Those not ordered (none but in a test) last, by reading.
-		slices.SortFunc(words, func(a, b string) int {
-			aa, aok := at[a]
-			ba, bok := at[b]
-			switch {
-			case aok != bok:
-				if aok {
-					return -1
-				}
-				return 1
-			case aa != ba:
-				return cmp.Compare(ba, aa)
-			}
-			return strings.Compare(a, b)
-		})
-		lines := make([]string, len(words))
-		for i, w := range words {
-			lines[i] = w + " /" + strings.Join(m[w], "/") + "/"
-		}
-		return lines
-	}
-	var b strings.Builder
+	var b bytes.Buffer
+	b.Grow(u.size)
 	b.WriteString(okuriAriMarker + "\n")
-	for _, l := range entries(u.j.okuriAri, u.ariAt) {
-		b.WriteString(l + "\n")
-	}
+	writeEntries(&b, u.j.okuriAri, u.ari)
 	b.WriteString(okuriNasiMarker + "\n")
-	for _, l := range entries(u.j.okuriNasi, u.nasiAt) {
-		b.WriteString(l + "\n")
-	}
+	writeEntries(&b, u.j.okuriNasi, u.nasi)
 	if err := os.MkdirAll(filepath.Dir(u.path), 0o755); err != nil {
 		u.log(err)
 		return
 	}
 	tmp := u.path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(b.String()), 0o600); err != nil {
+	u.size = b.Len() + b.Len()/16
+	if err := os.WriteFile(tmp, b.Bytes(), 0o600); err != nil {
 		u.log(err)
 		return
 	}

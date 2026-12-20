@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -195,4 +197,61 @@ func TestPBTOrderApply(tt *testing.T) {
 			}
 		}
 	}, pbt.Checks(3000))
+}
+
+// The user dictionary writes the readings of each section in the order
+// they were learned, the latest first, after registers and purges, and
+// reads them so again: those of a model, a list of the readings moved to
+// the top by a register and taken out by a purge of their last candidate.
+func TestPBTUserDictionaryOrder(t *testing.T) {
+	words := []string{"あ", "い", "う", "え", "お", "か"}
+	cands := []string{"亜", "井"}
+	dir := t.TempDir()
+	n := 0
+	pbt.Check(t, func(t *pbt.T) {
+		n++
+		path := filepath.Join(dir, fmt.Sprint("jisyo", n))
+		u := NewUserDictionary(path)
+		model := map[HenkanType][]string{}
+		has := map[HenkanType]map[string][]string{OkuriAri: {}, OkuriNasi: {}}
+		steps := pbt.SliceOfN(pbt.SliceOfN(pbt.IntRange(0, 5), 4, 4), 1, 30).Draw(t, "steps")
+		for i, s := range steps {
+			typ := []HenkanType{OkuriAri, OkuriNasi}[s[0]%2]
+			w, c, purge := words[s[1]], cands[s[2]%2], s[3] == 0
+			if i == len(steps)/2 {
+				// Read again, as another Vim does.
+				u = NewUserDictionary(path)
+			}
+			ws := slices.DeleteFunc(slices.Clone(model[typ]), func(x string) bool { return x == w })
+			if purge {
+				u.Purge(typ, w, c)
+				cs := slices.DeleteFunc(slices.Clone(has[typ][w]), func(x string) bool { return x == c })
+				if len(cs) == 0 {
+					delete(has[typ], w)
+					model[typ] = ws
+				} else {
+					has[typ][w] = cs
+				}
+				continue
+			}
+			u.Register(typ, w, c)
+			has[typ][w] = append([]string{c}, slices.DeleteFunc(slices.Clone(has[typ][w]), func(x string) bool { return x == c })...)
+			model[typ] = append([]string{w}, ws...)
+		}
+		var want []string
+		for _, typ := range []HenkanType{OkuriAri, OkuriNasi} {
+			if typ == OkuriAri {
+				want = append(want, okuriAriMarker)
+			} else {
+				want = append(want, okuriNasiMarker)
+			}
+			for _, w := range model[typ] {
+				want = append(want, w+" /"+strings.Join(has[typ][w], "/")+"/")
+			}
+		}
+		b, _ := os.ReadFile(path)
+		if got := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n"); !slices.Equal(got, want) {
+			t.Fatalf("lines = %q, want %q", got, want)
+		}
+	}, pbt.Checks(500))
 }

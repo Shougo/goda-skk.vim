@@ -101,3 +101,26 @@ func BenchmarkJisyoComplete(b *testing.B) {
 		}
 	}
 }
+
+// BenchmarkUserDictionaryRegister is a conversion confirmed (learnt and
+// the file written) with a user dictionary of 20000 readings, that of one
+// who has used SKK for years.
+func BenchmarkUserDictionaryRegister(b *testing.B) {
+	const n = 20000
+	var sb strings.Builder
+	sb.WriteString(okuriAriMarker + "\n" + okuriNasiMarker + "\n")
+	for i := range n {
+		fmt.Fprintf(&sb, "よみ%d /候補%d/別%d/\n", i, i, i)
+	}
+	path := filepath.Join(b.TempDir(), "jisyo")
+	if err := os.WriteFile(path, []byte(sb.String()), 0o600); err != nil {
+		b.Fatal(err)
+	}
+	u := NewUserDictionary(path)
+	b.ReportAllocs()
+	i := 0
+	for b.Loop() {
+		u.Register(OkuriNasi, fmt.Sprint("よみ", i*7919%n), "候補")
+		i++
+	}
+}
