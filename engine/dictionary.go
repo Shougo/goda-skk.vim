@@ -667,7 +667,7 @@ func (l *library) completeContext(ctx context.Context, prefixes []string, readin
 	}
 	// out is not in m: m stays on the stack.
 	var out []Entry
-	m := entryMerge{byWord: map[string]int{}, seen: map[[2]string]int{}, learned: map[[2]string]bool{}}
+	var m entryMerge
 	for _, d := range l.all() {
 		d, opt := unwrap(d)
 		// Rerank(d) gives no candidates of its own.
@@ -687,19 +687,21 @@ func (l *library) completeContext(ctx context.Context, prefixes []string, readin
 		for _, p := range prefixes {
 			es, err := d.Complete(ctx, p)
 			l.report(err)
+			out = m.grow(out, len(es))
 			for _, e := range es {
 				out = m.add(out, e, opt.noLearn)
 			}
 		}
 	}
-	for _, e := range out {
-		l.remember(OkuriNasi, e.Word, m.unlearned(e), false)
+	for i, e := range out {
+		l.remember(OkuriNasi, e.Word, m.unlearned(i), false)
 	}
 	// The readings of stems only (a conjugation dictionary) complete
 	// nothing.
 	out = slices.DeleteFunc(out, func(e Entry) bool { return len(e.Candidates) == 0 })
+	apply := l.order.applier()
 	for i := range out {
-		out[i].Candidates = l.order.apply(OkuriNasi, out[i].Word, out[i].Candidates)
+		out[i].Candidates = apply(OkuriNasi, out[i].Word, out[i].Candidates)
 	}
 	slices.SortStableFunc(out, func(a, b Entry) int { return strings.Compare(a.Word, b.Word) })
 	return out
@@ -710,45 +712,96 @@ func (l *library) completeContext(ctx context.Context, prefixes []string, readin
 type entryMerge struct {
 	// byWord: the index in out of each reading.
 	byWord map[string]int
-	// seen and learned: the words, by reading, a dictionary gave (their
-	// index in the candidates), and one that is not NoLearn gave.
-	seen    map[[2]string]int
-	learned map[[2]string]bool
+	// words: those of the candidates of each entry of out.
+	words []mergedWords
+}
+
+// mergedWords is the words of the candidates of an entry merged (see
+// candidateWord), and whether a dictionary that is not NoLearn gave each.
+// Kept by entry, not in maps of all the words of the completion: those
+// of "か" in SKK-JISYO.L are tens of thousands.
+type mergedWords struct {
+	words   []string
+	learned []bool
+	// index: the index of each word, once they are many (a reading of
+	// hundreds of candidates); a few are scanned.
+	index map[string]int
+}
+
+// mergedIndexMin is the number of words of a reading indexed by a map.
+const mergedIndexMin = 16
+
+func (w *mergedWords) find(word string) int {
+	if w.index == nil {
+		return slices.Index(w.words, word)
+	}
+	if j, ok := w.index[word]; ok {
+		return j
+	}
+	return -1
+}
+
+func (w *mergedWords) push(word string, learned bool) {
+	w.words = append(w.words, word)
+	w.learned = append(w.learned, learned)
+	switch {
+	case w.index != nil:
+		w.index[word] = len(w.words) - 1
+	case len(w.words) >= mergedIndexMin:
+		w.index = make(map[string]int, 2*len(w.words))
+		for j, x := range w.words {
+			w.index[x] = j
+		}
+	}
+}
+
+// grow makes room in out for n entries more (the many of a reading of one
+// kana: growing out by append took a fifth of its completion).
+func (m *entryMerge) grow(out []Entry, n int) []Entry {
+	if m.byWord == nil {
+		m.byWord = make(map[string]int, n)
+	}
+	m.words = slices.Grow(m.words, n)
+	return slices.Grow(out, n)
 }
 
 // add merges e, of a dictionary that is NoLearn with noLearn, into out.
 func (m *entryMerge) add(out []Entry, e Entry, noLearn bool) []Entry {
+	if m.byWord == nil {
+		m.byWord = map[string]int{}
+	}
 	i, ok := m.byWord[e.Word]
 	if !ok {
 		m.byWord[e.Word] = len(out)
 		out = append(out, Entry{Word: e.Word})
+		m.words = append(m.words, mergedWords{})
 		i = len(out) - 1
 	}
+	mw := &m.words[i]
 	for _, c := range e.Candidates {
 		c = normalizeCandidate(c)
 		if _, ok := stemTag(c); ok {
 			continue
 		}
-		k := [2]string{e.Word, candidateWord(c)}
-		if !noLearn {
-			m.learned[k] = true
-		}
-		if j, ok := m.seen[k]; !ok {
-			m.seen[k] = len(out[i].Candidates)
+		w := candidateWord(c)
+		if j := mw.find(w); j < 0 {
+			mw.push(w, !noLearn)
 			out[i].Candidates = append(out[i].Candidates, c)
 		} else {
+			mw.learned[j] = mw.learned[j] || !noLearn
 			out[i].Candidates[j] = annotated(out[i].Candidates[j], c)
 		}
 	}
 	return out
 }
 
-// unlearned is the words of e that only NoLearn dictionaries gave (nil:
-// none).
-func (m *entryMerge) unlearned(e Entry) map[string]bool {
+// unlearned is the words of the entry i of out that only NoLearn
+// dictionaries gave (nil: none).
+func (m *entryMerge) unlearned(i int) map[string]bool {
 	var unlearned map[string]bool
-	for _, c := range e.Candidates {
-		if w := candidateWord(c); !m.learned[[2]string{e.Word, w}] {
+	mw := &m.words[i]
+	for j, w := range mw.words {
+		if !mw.learned[j] {
 			if unlearned == nil {
 				unlearned = map[string]bool{}
 			}

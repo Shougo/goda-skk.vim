@@ -124,3 +124,17 @@ func BenchmarkUserDictionaryRegister(b *testing.B) {
 		i++
 	}
 }
+
+// BenchmarkComplete is the completion of a reading of one kana by the
+// plugin (the dictionary file merged with the user dictionary, the
+// candidates ordered): the completion source asks it as the kana is
+// typed.
+func BenchmarkComplete(b *testing.B) {
+	s := benchSim(b)
+	b.ReportAllocs()
+	for b.Loop() {
+		if len(s.p.Complete(context.Background(), Reading{Kana: "か"})) == 0 {
+			b.Fatal("no completion")
+		}
+	}
+}

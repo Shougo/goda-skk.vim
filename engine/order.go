@@ -169,12 +169,31 @@ func (o *candidateOrder) toggle(typ HenkanType, reading, word, order string) boo
 // apply puts the words pinned for the reading first (the latest first),
 // and those demoted last (the latest last), the others as they are.
 func (o *candidateOrder) apply(typ HenkanType, reading string, cands []string) []string {
-	if o == nil || len(cands) < 2 {
-		return cands
+	return o.applier()(typ, reading, cands)
+}
+
+// applier returns apply, the file read again only once (when it changed):
+// for the many readings of a completion (a stat for each took a tenth of
+// the completion of "か" in SKK-JISYO.L).
+func (o *candidateOrder) applier() func(typ HenkanType, reading string, cands []string) []string {
+	if o == nil {
+		return func(_ HenkanType, _ string, cands []string) []string { return cands }
 	}
 	o.mu.Lock()
-	defer o.mu.Unlock()
 	o.load()
+	o.mu.Unlock()
+	return func(typ HenkanType, reading string, cands []string) []string {
+		if len(cands) < 2 {
+			return cands
+		}
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		return o.applyLoaded(typ, reading, cands)
+	}
+}
+
+// applyLoaded is apply with the file read last. The caller holds o.mu.
+func (o *candidateOrder) applyLoaded(typ HenkanType, reading string, cands []string) []string {
 	es := o.entries[orderKey{typ, reading}]
 	if len(es) == 0 {
 		return cands

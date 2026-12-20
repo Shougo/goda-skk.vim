@@ -319,10 +319,18 @@ func (j *jisyo) complete(prefix string) []Entry {
 		return nil
 	}
 	i, _ := slices.BinarySearch(j.words, prefix)
-	var out []Entry
-	for ; i < len(j.words) && strings.HasPrefix(j.words[i], prefix); i++ {
-		w := j.words[i]
-		out = append(out, Entry{Word: w, Candidates: j.lookup(OkuriNasi, w)})
+	n, _ := slices.BinarySearchFunc(j.words[i:], prefix, func(w, prefix string) int {
+		if strings.HasPrefix(w, prefix) {
+			return -1
+		}
+		return 1
+	})
+	if n == 0 {
+		return nil
+	}
+	out := make([]Entry, n)
+	for k, w := range j.words[i : i+n] {
+		out[k] = Entry{Word: w, Candidates: j.lookup(OkuriNasi, w)}
 	}
 	return out
 }

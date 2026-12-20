@@ -127,7 +127,14 @@ func (p *Plugin) Complete(ctx context.Context, r Reading) []Completion {
 	completion := func(reading, c string) Completion {
 		return Completion{reading, c, order(OkuriNasi, reading, candidateWord(c))}
 	}
-	var out []Completion
+	n := 0
+	for _, e := range entries {
+		n += len(e.Candidates)
+	}
+	if n == 0 {
+		return nil
+	}
+	out := make([]Completion, 0, n)
 	for _, e := range entries {
 		if _, ok := learned[e.Word]; ok && len(e.Candidates) > 0 {
 			out = append(out, completion(e.Word, e.Candidates[0]))
