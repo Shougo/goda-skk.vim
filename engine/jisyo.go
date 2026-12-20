@@ -26,8 +26,12 @@ const (
 
 // jisyo is the contents of a dictionary in the SKK format.
 type jisyo struct {
-	okuriAri  map[string][]string
-	okuriNasi map[string][]string
+	// okuriAri and okuriNasi are the entries of the readings, the rest of
+	// their lines ("/c1/c2;note/"), split into their items when a reading
+	// is looked up (items): splitting all those of a dictionary file as it
+	// is read took half the time and the memory of reading it.
+	okuriAri  map[string]string
+	okuriNasi map[string]string
 	// words are the okuri-nasi readings, sorted, for completion.
 	words []string
 	// ariLines and nasiLines are the readings in the order of their lines
@@ -36,24 +40,38 @@ type jisyo struct {
 }
 
 func newJisyo() *jisyo {
-	return &jisyo{okuriAri: map[string][]string{}, okuriNasi: map[string][]string{}}
+	return &jisyo{okuriAri: map[string]string{}, okuriNasi: map[string]string{}}
 }
 
-func (j *jisyo) table(typ HenkanType) map[string][]string {
+func (j *jisyo) table(typ HenkanType) map[string]string {
 	if typ == OkuriAri {
 		return j.okuriAri
 	}
 	return j.okuriNasi
 }
 
+// items are the items of the entry of word: its candidates, and its okuri
+// blocks (see splitCandidates).
+func (j *jisyo) items(typ HenkanType, word string) []string {
+	return splitCandidates(j.table(typ)[word], typ == OkuriAri)
+}
+
+// joinItems is the entry of items, as a line of a dictionary has it after
+// its reading.
+func joinItems(items []string) string {
+	return "/" + strings.Join(items, "/") + "/"
+}
+
 // parseJisyo reads a dictionary in the SKK format: "reading /c1/c2;note/",
 // the okuri-ari entries after their marker, then the okuri-nasi ones. With
 // lines, it keeps the order of the readings (ariLines and nasiLines): the
 // user dictionary orders the completion with it, a dictionary file needs
-// it not (SKK-JISYO.L has hundreds of thousands of lines).
+// it not (SKK-JISYO.L has hundreds of thousands of lines). With lines (a
+// user dictionary, which is written again), the entries are also written
+// again as it writes them.
 func parseJisyo(text string, lines bool) *jisyo {
 	j := newJisyo()
-	var cur map[string][]string
+	var cur map[string]string
 	ari := false
 	// words: the okuri-nasi readings in the order of their lines, sorted
 	// already in a dictionary file (index sorts the readings of the map).
@@ -75,17 +93,20 @@ func parseJisyo(text string, lines bool) *jisyo {
 		if !ok || !strings.HasPrefix(rest, "/") {
 			continue
 		}
-		cands := splitCandidates(rest, ari)
+		if lines {
+			rest = joinItems(splitCandidates(rest, ari))
+		}
 		if prev, ok := cur[word]; ok {
 			// A reading on two lines (がいひ of SKK-JISYO.L): the
 			// candidates of both, the first line's first (#48 of
 			// skkeleton.nvim).
-			for _, c := range cands {
-				if !slices.Contains(prev, c) {
-					prev = append(prev, c)
+			items := splitCandidates(prev, ari)
+			for _, c := range splitCandidates(rest, ari) {
+				if !slices.Contains(items, c) {
+					items = append(items, c)
 				}
 			}
-			cands = prev
+			rest = joinItems(items)
 		} else if ari {
 			if lines {
 				j.ariLines = append(j.ariLines, word)
@@ -96,7 +117,7 @@ func parseJisyo(text string, lines bool) *jisyo {
 				j.nasiLines = append(j.nasiLines, word)
 			}
 		}
-		cur[word] = cands
+		cur[word] = rest
 	}
 	if !slices.IsSorted(words) {
 		slices.Sort(words)
@@ -154,14 +175,14 @@ func (j *jisyo) removeWord(word string) {
 }
 
 func (j *jisyo) lookup(typ HenkanType, word string) []string {
-	return candidates(j.table(typ)[word])
+	return candidates(j.items(typ, word))
 }
 
 // lookupOkuri is lookup of a reading with okurigana typed with okuri: the
 // candidates of its okuri block (those confirmed with this okurigana, "行"
 // of "[く/行/]" for "IKu") come first.
 func (j *jisyo) lookupOkuri(word, okuri string) []string {
-	items := j.okuriAri[word]
+	items := j.items(OkuriAri, word)
 	key := okuriKey(okuri)
 	for _, it := range items {
 		if o, block, ok := parseBlock(it); ok && o == key {
@@ -263,13 +284,16 @@ func withoutInBlocks(items []string, w string) []string {
 }
 
 // candidates are the items of an entry without its okuri blocks (those of
-// a user dictionary), which are not candidates.
+// a user dictionary), which are not candidates, in items (nil for none).
 func candidates(items []string) []string {
-	var out []string
+	out := items[:0]
 	for _, c := range items {
 		if !(strings.HasPrefix(c, "[") && strings.Contains(c, "/")) {
 			out = append(out, c)
 		}
+	}
+	if len(out) == 0 {
+		return nil
 	}
 	return out
 }
@@ -489,6 +513,7 @@ const suppressed = "抑制単語"
 // reading are in the order of their lines.
 func parseTSV(text string) *jisyo {
 	j := newJisyo()
+	words := map[string][]string{}
 	text = strings.TrimPrefix(text, "\ufeff")
 	for line := range strings.SplitSeq(text, "\n") {
 		fields := strings.Split(strings.TrimSuffix(line, "\r"), "\t")
@@ -502,11 +527,14 @@ func parseTSV(text string) *jisyo {
 		if len(fields) > 3 && fields[3] != "" {
 			c += ";" + encodeConcat(fields[3])
 		}
-		prev := j.okuriNasi[fields[0]]
+		prev := words[fields[0]]
 		if slices.ContainsFunc(prev, func(p string) bool { return candidateWord(p) == candidateWord(c) }) {
 			continue
 		}
-		j.okuriNasi[fields[0]] = append(prev, c)
+		words[fields[0]] = append(prev, c)
+	}
+	for w, cs := range words {
+		j.okuriNasi[w] = joinItems(cs)
 	}
 	j.index()
 	return j

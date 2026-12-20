@@ -164,14 +164,15 @@ func (u *UserDictionary) register(typ HenkanType, word, okuri, candidate string)
 	u.order(typ).toTop(word, u.next)
 	u.next++
 	t := u.j.table(typ)
-	old := t[word]
+	_, had := t[word]
+	old := u.j.items(typ, word)
 	w := candidateWord(normalizeCandidate(candidate))
-	cs := append([]string{candidate}, slices.DeleteFunc(slices.Clone(old), func(c string) bool { return candidateWord(c) == w })...)
+	cs := append([]string{candidate}, slices.DeleteFunc(old, func(c string) bool { return candidateWord(c) == w })...)
 	if typ == OkuriAri {
 		cs = withBlock(cs, okuriKey(okuri), candidate)
 	}
-	t[word] = cs
-	if typ == OkuriNasi && old == nil {
+	t[word] = joinItems(cs)
+	if typ == OkuriNasi && !had {
 		u.j.addWord(word)
 	}
 	u.save()
@@ -211,7 +212,7 @@ func (u *UserDictionary) Purge(typ HenkanType, word, candidate string) {
 	defer u.mu.Unlock()
 	t := u.j.table(typ)
 	w := candidateWord(normalizeCandidate(candidate))
-	cs := slices.DeleteFunc(slices.Clone(t[word]), func(c string) bool { return candidateWord(c) == w })
+	cs := slices.DeleteFunc(u.j.items(typ, word), func(c string) bool { return candidateWord(c) == w })
 	cs = withoutInBlocks(cs, w)
 	if len(cs) == 0 {
 		delete(t, word)
@@ -220,27 +221,24 @@ func (u *UserDictionary) Purge(typ HenkanType, word, candidate string) {
 			u.j.removeWord(word)
 		}
 	} else {
-		t[word] = cs
+		t[word] = joinItems(cs)
 	}
 	u.save()
 }
 
 // writeEntries writes the lines of the entries of m in the order o, then
 // those not in it (none but in a test) by reading.
-func writeEntries(b *bytes.Buffer, m map[string][]string, o *readingOrder) {
-	line := func(w string, cs []string) {
+func writeEntries(b *bytes.Buffer, m map[string]string, o *readingOrder) {
+	line := func(w, entry string) {
 		b.WriteString(w)
-		b.WriteString(" /")
-		for _, c := range cs {
-			b.WriteString(c)
-			b.WriteByte('/')
-		}
+		b.WriteByte(' ')
+		b.WriteString(entry)
 		b.WriteByte('\n')
 	}
 	n := 0
 	for _, w := range o.words {
-		if cs, ok := m[w]; ok {
-			line(w, cs)
+		if entry, ok := m[w]; ok {
+			line(w, entry)
 			n++
 		}
 	}
