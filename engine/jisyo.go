@@ -70,7 +70,16 @@ func joinItems(items []string) string {
 // user dictionary, which is written again), the entries are also written
 // again as it writes them.
 func parseJisyo(text string, lines bool) *jisyo {
-	j := newJisyo()
+	// The maps as big as the lines of their parts: growing them took a
+	// sixth of the time of reading SKK-JISYO.L.
+	nasi := strings.Index(text, okuriNasiMarker)
+	if nasi < 0 {
+		nasi = len(text)
+	}
+	j := &jisyo{
+		okuriAri:  make(map[string]string, strings.Count(text[:nasi], "\n")),
+		okuriNasi: make(map[string]string, strings.Count(text[nasi:], "\n")),
+	}
 	var cur map[string]string
 	ari := false
 	// words: the okuri-nasi readings in the order of their lines, sorted
