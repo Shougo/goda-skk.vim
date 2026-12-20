@@ -138,6 +138,21 @@ func (j *jisyo) index() {
 	slices.Sort(j.words)
 }
 
+// addWord puts word, a new okuri-nasi reading, in words (index all over
+// again sorts them all: tens of thousands in a user dictionary).
+func (j *jisyo) addWord(word string) {
+	if i, found := slices.BinarySearch(j.words, word); !found {
+		j.words = slices.Insert(j.words, i, word)
+	}
+}
+
+// removeWord takes word, an okuri-nasi reading, out of words.
+func (j *jisyo) removeWord(word string) {
+	if i, found := slices.BinarySearch(j.words, word); found {
+		j.words = slices.Delete(j.words, i, i+1)
+	}
+}
+
 func (j *jisyo) lookup(typ HenkanType, word string) []string {
 	return candidates(j.table(typ)[word])
 }

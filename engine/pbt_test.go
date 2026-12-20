@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -248,6 +249,10 @@ func TestPBTUserDictionaryOrder(t *testing.T) {
 			for _, w := range model[typ] {
 				want = append(want, w+" /"+strings.Join(has[typ][w], "/")+"/")
 			}
+		}
+		// The completion finds the okuri-nasi readings, and only them.
+		if want := slices.Sorted(maps.Keys(u.j.okuriNasi)); !slices.Equal(u.j.words, want) {
+			t.Fatalf("words = %q, want %q", u.j.words, want)
 		}
 		b, _ := os.ReadFile(path)
 		if got := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n"); !slices.Equal(got, want) {

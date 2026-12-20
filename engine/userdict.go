@@ -172,7 +172,7 @@ func (u *UserDictionary) register(typ HenkanType, word, okuri, candidate string)
 	}
 	t[word] = cs
 	if typ == OkuriNasi && old == nil {
-		u.j.index()
+		u.j.addWord(word)
 	}
 	u.save()
 }
@@ -216,7 +216,9 @@ func (u *UserDictionary) Purge(typ HenkanType, word, candidate string) {
 	if len(cs) == 0 {
 		delete(t, word)
 		u.order(typ).remove(word)
-		u.j.index()
+		if typ == OkuriNasi {
+			u.j.removeWord(word)
+		}
 	} else {
 		t[word] = cs
 	}
