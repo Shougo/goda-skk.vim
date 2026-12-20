@@ -574,7 +574,15 @@ AutoHenkanDelay		Convert a reading without okurigana as <Space> does
 			and any other key does what it does while converting
 			(<Space> the next candidate, <C-j> or "," confirms).
 			A reading whose romaji is left ("n" of ▽へんかn) is
-			converted with it as kana. >go
+			converted with it as kana.
+			At half the delay, the servers of conversion
+			(the dictionaries that take the text before, and
+			those of Rerank) are asked for the reading in the
+			background, so that the conversion does not wait
+			for them; <Space> typed after that takes what they
+			gave too.  A key typed meanwhile cancels it.  A
+			server under Fallback is asked even when the
+			dictionaries before it have the reading. >go
 	AutoHenkanDelay:  800,
 	AutoHenkanLength: 3,
 <

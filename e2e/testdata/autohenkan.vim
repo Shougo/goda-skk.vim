@@ -1,5 +1,6 @@
 " The scenario of Config.AutoHenkanDelay (200 milliseconds): the timer of
-" Vim converts the reading when no key comes. Vim waits for keys between
+" Vim converts the reading when no key comes, with what the dictionary of
+" the text before (ぶんみゃく) was asked ahead (prefetch). Vim waits for keys between
 " the steps, which timers start. Failures go to $GODA_SKK_RESULT; it says
 " "ok" at the end.
 
@@ -31,7 +32,8 @@ let s:steps = [
       \ ['漢字、', "Nihon"],
       \ ['漢字、▼日本', "a"],
       \ ['漢字、▽にほな', "\<C-j>"],
-      \ ['漢字、にほな', "\<Esc>"],
+      \ ['漢字、にほな', "Bunmyaku"],
+      \ ['漢字、にほな▼[漢字、にほな]', "\<Esc>"],
       \ ]
 
 function! s:step(...) abort

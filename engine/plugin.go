@@ -133,6 +133,7 @@ func (p *Plugin) Handlers() map[string]sdk.Handler {
 		"handle":         p.handle,
 		"reset":          p.reset,
 		"preedit":        p.preedit,
+		"prefetch":       p.prefetch,
 		"push":           p.push,
 		"pop":            p.pop,
 		"reconvertRange": p.reconvertRange,
@@ -593,6 +594,41 @@ func (p *Plugin) pop(context.Context, sdk.Host, []any) (any, error) {
 	return nil, nil
 }
 
+// prefetch looks the reading typed up ahead in the dictionaries of the
+// servers (library.prefetch), with the status of Vim, when
+// Config.AutoHenkanDelay is to convert it: Vim's timer calls it before
+// that of the function autoHenkan, whose conversion then takes what they
+// gave. A <Space> before it does too.
+func (p *Plugin) prefetch(ctx context.Context, h sdk.Host, params []any) (any, error) {
+	var st Status
+	if err := sdk.DecodeArgs(params, &st); err != nil {
+		return nil, fmt.Errorf("prefetch(status): %w", err)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	c := p.c
+	// The text before is that of the pre-edit as it is now.
+	if !c.canAutoHenkan() || !strings.HasSuffix(st.PrevInput, c.text()) {
+		return nil, nil
+	}
+	c.ctx, c.host = ctx, h
+	c.setStatus(st)
+	s := c.state
+	word := s.henkanFeed
+	if r, ok := s.table.find(s.feed); ok && s.feed != "" {
+		word += r.Kana
+	}
+	if numberWord(word) != word {
+		return nil, nil
+	}
+	before := ""
+	if c.lib.hasContext() {
+		before = c.before()
+	}
+	c.lib.prefetch(word, before)
+	return nil, nil
+}
+
 // preedit is the pre-edit: what is being typed.
 func (p *Plugin) preedit(context.Context, sdk.Host, []any) (any, error) {
 	p.mu.Lock()
@@ -611,6 +647,7 @@ var modeFunctions = map[string]Func{
 // Close closes the dictionaries that hold something (the connection of an
 // SKK server), when the plugin stops.
 func (p *Plugin) Close(context.Context) error {
+	p.lib.stopPrefetch()
 	var errs []error
 	for _, d := range p.cfg.Dictionaries {
 		d, _ := unwrap(d)

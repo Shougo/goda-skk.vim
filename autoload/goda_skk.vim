@@ -191,26 +191,45 @@ function! s:start_auto_henkan(delay) abort
   if a:delay <= 0
     return
   endif
+  " The servers are asked ahead, at half the delay, so that the
+  " conversion does not wait for them.
   let s:auto_henkan = #{pre_edit: s:pre_edit, bufnr: bufnr('%'),
-        \ timer: timer_start(a:delay, {-> s:auto_henkan()})}
+        \ timer: timer_start(a:delay, {-> s:auto_henkan()}),
+        \ prefetch: timer_start(a:delay / 2, {-> s:prefetch()})}
 endfunction
 
 function! s:stop_auto_henkan() abort
   if has_key(s:, 'auto_henkan')
-    call timer_stop(remove(s:, 'auto_henkan').timer)
+    let at = remove(s:, 'auto_henkan')
+    call timer_stop(at.timer)
+    call timer_stop(at.prefetch)
   endif
+endfunction
+
+" Whether the reading of {at} can be converted now: no key is coming, and
+" no item of the completion selected is over it.
+function! s:auto_henkan_ready(at) abort
+  return g:goda_skk#enabled && mode() =~# '^[ic]' && getchar(1) is# 0
+        \ && a:at.pre_edit ==# get(s:, 'pre_edit', '') && a:at.bufnr == bufnr('%')
+        \ && !(s:completion('visible', v:false) && s:completion('selected', -1) >= 0)
+endfunction
+
+function! s:prefetch() abort
+  if !has_key(s:, 'auto_henkan') || !s:auto_henkan_ready(s:auto_henkan)
+    return
+  endif
+  try
+    call goda#request('skk', 'prefetch', s:status())
+  catch
+    " An older binary: the conversion asks the servers then.
+  endtry
 endfunction
 
 function! s:auto_henkan() abort
   if !has_key(s:, 'auto_henkan')
     return
   endif
-  let at = remove(s:, 'auto_henkan')
-  " Not when a key is coming, nor over an item of the completion
-  " selected: it is not the reading.
-  if !g:goda_skk#enabled || mode() !~# '^[ic]' || getchar(1) isnot# 0
-        \ || at.pre_edit !=# get(s:, 'pre_edit', '') || at.bufnr != bufnr('%')
-        \ || s:completion('visible', v:false) && s:completion('selected', -1) >= 0
+  if !s:auto_henkan_ready(remove(s:, 'auto_henkan'))
     return
   endif
   call goda_skk#handle('autoHenkan')

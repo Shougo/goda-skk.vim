@@ -221,6 +221,8 @@ type library struct {
 	// tracing: lookupOkuri keeps trace, what it found (Config.ConvertLog).
 	tracing bool
 	trace   *lookupTrace
+	// pre: the calls of the dictionaries made ahead (prefetch).
+	pre prefetcher
 
 	mu sync.Mutex
 	// unlearned are the words of the candidates (candidateWord) that only
@@ -354,12 +356,14 @@ func (l *library) lookupWith(ctx context.Context, typ HenkanType, word, okuri st
 			continue
 		}
 		fellBack = fellBack || opt.fallback
+		q.index = i
 		q.lookupIn(ctx, &f, &x, dictionaryName(i, d), d, opt, pattern)
 	}
 	q.lookupInflected(ctx, &f, &x)
 	if !blocksOnly && pattern == word {
 		for _, i := range rankers {
 			d, opt := unwrap(l.all()[i])
+			q.index = i
 			q.rerank(ctx, &f, &x, dictionaryName(i, d), d, opt)
 		}
 	}
@@ -385,8 +389,10 @@ type lookupQuery struct {
 	okuri string
 	// typed: the okurigana for the dictionaries that convert with it.
 	typed string
-	// name: that of the dictionary looked up, for trace.
-	name string
+	// name: that of the dictionary looked up, for trace; index: its
+	// index in library.all(), for the calls made ahead (prefetch).
+	name  string
+	index int
 	// preferred: the first word of a Prefer dictionary, with the text.
 	preferred string
 	// learnedFirst: the first candidate is the user dictionary's, learned:
@@ -472,6 +478,15 @@ func (q *lookupQuery) prefer(x *lookupScratch, cs []string, opt option) {
 
 // find looks up w in d: with the okurigana or the text before, as d can.
 func (q *lookupQuery) find(ctx context.Context, x *lookupScratch, d Dictionary, opt option, w string) ([]string, error) {
+	if q.typ == OkuriNasi && w == q.word && prefetches(d, opt) {
+		key := prefetchKey{index: q.index, typ: q.typ, word: w, before: x.beforeText()}
+		if call, ok := q.l.prefetched(ctx, key); ok {
+			if opt.prefer {
+				q.sure = call.sure
+			}
+			return call.cs, call.err
+		}
+	}
 	if sd, ok := d.(SureDictionary); ok && opt.prefer {
 		o := ""
 		if q.typ == OkuriAri {
@@ -555,7 +570,14 @@ func (q *lookupQuery) rerank(ctx context.Context, f *lookupFound, x *lookupScrat
 		o = q.typed
 	}
 	start := time.Now()
-	ranked, err := rd.LookupRank(ctx, q.typ, q.word, o, x.beforeText())
+	var ranked []Ranked
+	var err error
+	key := prefetchKey{index: q.index, rank: true, typ: q.typ, word: q.word, before: x.beforeText()}
+	if call, ok := q.l.prefetched(ctx, key); ok {
+		ranked, err = call.ranked, call.err
+	} else {
+		ranked, err = rd.LookupRank(ctx, q.typ, q.word, o, x.beforeText())
+	}
 	f.trace.took(name, start)
 	q.l.report(err)
 	// The words found that d ranks, in its order, each once.
