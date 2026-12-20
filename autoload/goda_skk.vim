@@ -120,6 +120,7 @@ function! goda_skk#handle(func, keys = []) abort
         \ && getcmdtype() ==# s:outer_stale.at.cmdtype
     call s:clear_outer_stale()
   endif
+  call s:stop_auto_henkan()
   try
     let r = goda#request('skk', 'handle', a:func, a:keys, s:status(),
           \ g:goda_skk#enabled)
@@ -160,6 +161,7 @@ function! goda_skk#handle(func, keys = []) abort
   endif
   let s:popup = r.popup
   let s:pre_edit = r.preEdit
+  call s:start_auto_henkan(get(r, 'autoHenkan', 0))
   let s:pre_edit_text = get(r, 'preEditText', '')
   call s:register_tab(get(r, 'registering', v:false))
   if r.restore isnot v:null
@@ -181,6 +183,37 @@ function! goda_skk#handle(func, keys = []) abort
   call feedkeys(keys . "\<Cmd>call goda_skk#_handled()\<CR>",
         \ reg_recording() ==# '' ? 'nit' : 'ni')
   return ''
+endfunction
+
+" Config.AutoHenkanDelay: the reading {pre_edit} is converted when no key
+" comes for {delay} milliseconds.
+function! s:start_auto_henkan(delay) abort
+  if a:delay <= 0
+    return
+  endif
+  let s:auto_henkan = #{pre_edit: s:pre_edit, bufnr: bufnr('%'),
+        \ timer: timer_start(a:delay, {-> s:auto_henkan()})}
+endfunction
+
+function! s:stop_auto_henkan() abort
+  if has_key(s:, 'auto_henkan')
+    call timer_stop(remove(s:, 'auto_henkan').timer)
+  endif
+endfunction
+
+function! s:auto_henkan() abort
+  if !has_key(s:, 'auto_henkan')
+    return
+  endif
+  let at = remove(s:, 'auto_henkan')
+  " Not when a key is coming, nor over an item of the completion
+  " selected: it is not the reading.
+  if !g:goda_skk#enabled || mode() !~# '^[ic]' || getchar(1) isnot# 0
+        \ || at.pre_edit !=# get(s:, 'pre_edit', '') || at.bufnr != bufnr('%')
+        \ || s:completion('visible', v:false) && s:completion('selected', -1) >= 0
+    return
+  endif
+  call goda_skk#handle('autoHenkan')
 endfunction
 
 " Only when there is one: an event without autocommands says so, and in
@@ -729,6 +762,7 @@ function! s:restore(mode, bufnr) abort
 endfunction
 
 function! s:reset() abort
+  call s:stop_auto_henkan()
   " The outer command lines have no input to go on with either.
   call map(s:nested, '{}')
   if goda#is_running('skk')

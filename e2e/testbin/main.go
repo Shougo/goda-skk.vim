@@ -1,16 +1,21 @@
 // The binary of the end-to-end tests: the input method with the dictionary
-// $GODA_SKK_JISYO and the user dictionary $GODA_SKK_USER_JISYO.
+// $GODA_SKK_JISYO and the user dictionary $GODA_SKK_USER_JISYO, and
+// AutoHenkanDelay $GODA_SKK_AUTO_HENKAN_DELAY.
 package main
 
 import (
 	"context"
 	"os"
+	"strconv"
 
 	"github.com/Shougo/goda-skk.vim/engine"
 )
 
 func main() {
+	// The scenario of Config.AutoHenkanDelay sets it.
+	delay, _ := strconv.Atoi(os.Getenv("GODA_SKK_AUTO_HENKAN_DELAY"))
 	engine.Main(engine.Config{
+		AutoHenkanDelay: delay,
 		Dictionaries: []engine.Dictionary{
 			engine.NewJisyo(os.Getenv("GODA_SKK_JISYO"), "utf-8"),
 			contextDict{},

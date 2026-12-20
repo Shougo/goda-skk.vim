@@ -112,6 +112,9 @@ func handleKey(c *Context, key string) {
 		registerTab(c, key)
 		return
 	}
+	if backFromAutoHenkan(c, key) {
+		return
+	}
 	var km keymap
 	switch c.state.kind {
 	case stateInput:

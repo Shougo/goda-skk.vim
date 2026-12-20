@@ -1,0 +1,178 @@
+package engine
+
+import "testing"
+
+func TestAutoHenkan(t *testing.T) {
+	s := newSim(t, Config{AutoHenkanDelay: 300})
+	s.typ("Kanj")
+	if s.res.AutoHenkan != 0 {
+		t.Errorf("a romaji pending: AutoHenkan = %d", s.res.AutoHenkan)
+	}
+	s.typ("i")
+	if s.res.AutoHenkan != 300 {
+		t.Errorf("AutoHenkan = %d, want 300", s.res.AutoHenkan)
+	}
+	s.call("autoHenkan")
+	if got := s.preedit(); got != "▼漢字" {
+		t.Fatalf("converted: %q", got)
+	}
+	if s.res.AutoHenkan != 0 {
+		t.Errorf("after the conversion: AutoHenkan = %d", s.res.AutoHenkan)
+	}
+	// A letter goes on with the reading.
+	s.typ("d")
+	if got := s.preedit(); got != "▽かんじd" {
+		t.Fatalf("a letter: %q", got)
+	}
+	s.typ("e")
+	if got := s.preedit(); got != "▽かんじで" || s.res.AutoHenkan != 300 {
+		t.Fatalf("goes on: %q, AutoHenkan %d", got, s.res.AutoHenkan)
+	}
+	// Another key confirms, as while converting.
+	s.typ("<bs>")
+	s.call("autoHenkan")
+	s.typ(",")
+	if s.line != "漢字、" {
+		t.Errorf("punctuation: line %q", s.line)
+	}
+}
+
+func TestAutoHenkanFeedN(t *testing.T) {
+	s := newSim(t, Config{AutoHenkanDelay: 300})
+	s.typ("Henkan")
+	if s.res.AutoHenkan != 300 {
+		t.Fatalf("\"n\" pending: AutoHenkan = %d", s.res.AutoHenkan)
+	}
+	s.call("autoHenkan")
+	if got := s.preedit(); got != "▼変換" {
+		t.Fatalf("converted: %q", got)
+	}
+	// The "n" is typed still: it goes on with the letter.
+	s.typ("a")
+	if got := s.preedit(); got != "▽へんかな" {
+		t.Errorf("a letter: %q", got)
+	}
+	s.typ("<bs>n")
+	s.call("autoHenkan")
+	s.typ("<bs>")
+	if got := s.preedit(); got != "▽へんかn" || s.res.AutoHenkan != 0 {
+		t.Errorf("<BS>: %q, AutoHenkan %d", got, s.res.AutoHenkan)
+	}
+	s.typ("n")
+	if got := s.preedit(); got != "▽へんかん" || s.res.AutoHenkan != 300 {
+		t.Errorf("then n: %q, AutoHenkan %d", got, s.res.AutoHenkan)
+	}
+}
+
+func TestAutoHenkanBackspace(t *testing.T) {
+	for _, key := range []string{"<bs>", "<c-h>"} {
+		s := newSim(t, Config{AutoHenkanDelay: 300})
+		s.typ("Kanji")
+		s.call("autoHenkan")
+		s.typ(key)
+		if got := s.preedit(); got != "▽かんじ" || s.line != "▽かんじ" {
+			t.Fatalf("%s: %q, line %q", key, got, s.line)
+		}
+		// Not converted again until the reading changes.
+		if s.res.AutoHenkan != 0 {
+			t.Errorf("%s: AutoHenkan = %d", key, s.res.AutoHenkan)
+		}
+		s.call("autoHenkan")
+		if got := s.preedit(); got != "▽かんじ" {
+			t.Errorf("%s: converted again: %q", key, got)
+		}
+		s.typ(key)
+		if got := s.preedit(); got != "▽かん" {
+			t.Errorf("%s: then deletes: %q", key, got)
+		}
+		s.typ("ji")
+		if s.res.AutoHenkan != 300 {
+			t.Errorf("%s: typed again: AutoHenkan = %d", key, s.res.AutoHenkan)
+		}
+	}
+}
+
+func TestAutoHenkanKeysOfConversion(t *testing.T) {
+	s := newSim(t, Config{AutoHenkanDelay: 300})
+	s.typ("Kanji")
+	s.call("autoHenkan")
+	s.typ(" ")
+	if got := s.preedit(); got != "▼感じ" {
+		t.Fatalf("<Space>: %q", got)
+	}
+	// Chosen by a key: a letter confirms then.
+	s.typ("d")
+	if s.line != "感じd" {
+		t.Errorf("letter after <Space>: line %q", s.line)
+	}
+
+	s = newSim(t, Config{AutoHenkanDelay: 300})
+	s.typ("Kanji")
+	s.call("autoHenkan")
+	s.typ("x")
+	if got := s.preedit(); got != "▽かんじ" {
+		t.Errorf("x: %q", got)
+	}
+	s.typ("<c-j>")
+	s.typ("Kanji")
+	s.call("autoHenkan")
+	s.typ("<c-j>")
+	if s.line != "かんじ漢字" {
+		t.Errorf("<C-j>: line %q", s.line)
+	}
+}
+
+func TestAutoHenkanNotConverted(t *testing.T) {
+	// No candidates: no registration.
+	s := newSim(t, Config{AutoHenkanDelay: 300})
+	registered := false
+	s.register = func(string) string { registered = true; return "" }
+	s.typ("Hoge")
+	s.call("autoHenkan")
+	if got := s.preedit(); got != "▽ほげ" || s.res.Registering || s.res.AutoHenkan != 0 {
+		t.Errorf("no candidates: %q, registering %v, AutoHenkan %d", got, s.res.Registering, s.res.AutoHenkan)
+	}
+	if registered {
+		t.Errorf("registered")
+	}
+	s.typ(" ")
+	if !registered {
+		t.Errorf("<Space> still registers")
+	}
+
+	// Too short.
+	s = newSim(t, Config{AutoHenkanDelay: 300, AutoHenkanLength: 4})
+	s.typ("Kanji")
+	if s.res.AutoHenkan != 0 {
+		t.Errorf("AutoHenkanLength 4: AutoHenkan = %d", s.res.AutoHenkan)
+	}
+	s.call("autoHenkan")
+	if got := s.preedit(); got != "▽かんじ" {
+		t.Errorf("AutoHenkanLength 4: %q", got)
+	}
+	s.typ("ki")
+	if s.res.AutoHenkan != 300 {
+		t.Errorf("4 characters: AutoHenkan = %d", s.res.AutoHenkan)
+	}
+
+	// Off by default, and with okurigana.
+	s = newSim(t, Config{})
+	s.typ("Kanji")
+	s.call("autoHenkan")
+	if got := s.preedit(); got != "▽かんじ" || s.res.AutoHenkan != 0 {
+		t.Errorf("off: %q, AutoHenkan %d", got, s.res.AutoHenkan)
+	}
+	s = newSim(t, Config{AutoHenkanDelay: 300})
+	s.typ("OkuR")
+	if s.res.AutoHenkan != 0 {
+		t.Errorf("okurigana: AutoHenkan = %d", s.res.AutoHenkan)
+	}
+}
+
+func TestAutoHenkanConfig(t *testing.T) {
+	for _, cfg := range []Config{{AutoHenkanDelay: -1}, {AutoHenkanLength: -1}} {
+		if _, err := New(cfg); err == nil {
+			t.Errorf("%+v: no error", cfg)
+		}
+	}
+}

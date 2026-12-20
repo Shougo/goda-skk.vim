@@ -127,6 +127,26 @@ func TestNeovim(t *testing.T) {
 	run(t, env, nvim, "--headless", "--clean", "-n", "-S", script(t))
 }
 
+// TestAutoHenkan runs the scenario of Config.AutoHenkanDelay, whose
+// timer fires when Vim waits for keys.
+func TestAutoHenkan(t *testing.T) {
+	for _, tc := range []struct{ env, name string }{{"GODA_VIM", "vim"}, {"GODA_NVIM", "nvim"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			ed := editor(t, tc.env, tc.name)
+			env := append(setup(t), "GODA_SKK_AUTO_HENKAN_DELAY=200")
+			p, err := filepath.Abs("testdata/autohenkan.vim")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.name == "vim" {
+				run(t, env, ed, "-N", "-u", "NONE", "-i", "NONE", "-n", "--not-a-term", "-S", p)
+			} else {
+				run(t, env, ed, "--headless", "--clean", "-n", "-S", p)
+			}
+		})
+	}
+}
+
 // environ is that of the test without the variables of a Vim or a Neovim
 // it may run in (a terminal of it, goda-term-ui-shell.vim): their runtime
 // ($VIMRUNTIME of Neovim for Vim, say) would be that of the editor of the

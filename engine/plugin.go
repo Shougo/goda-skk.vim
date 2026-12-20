@@ -255,6 +255,10 @@ type Result struct {
 	// line or the text after the cursor changes (pum.vim) would keep the
 	// list of the reading after EggLikeNewline.
 	CompletionClose bool `json:"completionClose"`
+	// AutoHenkan is Config.AutoHenkanDelay when the reading typed may be
+	// converted by it: Vim calls the function autoHenkan when no key
+	// comes for so many milliseconds (0: not).
+	AutoHenkan int `json:"autoHenkan"`
 }
 
 // handle runs fn ("handleKey", "enable", "disable", "toggle",
@@ -328,6 +332,10 @@ func (p *Plugin) run(ctx context.Context, h sdk.Host, fn string, keys []string, 
 	if err := p.apply(fn, keys); err != nil {
 		return Result{}, err
 	}
+	if st := &c.state; st.autoDeclined != st.autoKey() {
+		// Another reading: Config.AutoHenkanDelay converts it.
+		st.autoDeclined = ""
+	}
 	p.showChoosing()
 	out := c.output()
 	if out == "" && before != c.mode {
@@ -340,6 +348,9 @@ func (p *Plugin) run(ctx context.Context, h sdk.Host, fn string, keys []string, 
 		res.CompletionClose = true
 	}
 	res.Registering = c.registering()
+	if fn == "handleKey" && len(keys) > 0 && c.canAutoHenkan() {
+		res.AutoHenkan = c.cfg.AutoHenkanDelay
+	}
 	return res, nil
 }
 

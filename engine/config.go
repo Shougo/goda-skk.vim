@@ -111,6 +111,16 @@ type Config struct {
 	// a candidate of the reading itself confirmed instead halves the
 	// count, and at 0 the fix is forgotten.
 	TypoFile string
+	// AutoHenkanDelay converts a reading without okurigana as <Space>
+	// does when no key is typed for this many milliseconds (0: never).
+	// Only when it has candidates: no registration starts. The
+	// conversion stays open: a letter goes back to the reading and
+	// goes on with it, <BS> and <C-h> go back to the reading, and any
+	// other key does what it does while converting.
+	AutoHenkanDelay int
+	// AutoHenkanLength is how many characters a reading needs for
+	// AutoHenkanDelay (default 1).
+	AutoHenkanLength int
 }
 
 // Defaults is the default configuration.
@@ -126,6 +136,12 @@ var Defaults = Config{
 // setting.
 func (c Config) fill() (Config, error) {
 	c.fillDefaults()
+	if c.AutoHenkanDelay < 0 {
+		return c, fmt.Errorf("AutoHenkanDelay must not be negative: %d", c.AutoHenkanDelay)
+	}
+	if c.AutoHenkanLength < 0 {
+		return c, fmt.Errorf("AutoHenkanLength must not be negative: %d", c.AutoHenkanLength)
+	}
 	if c.MaxLearnLength < 0 {
 		return c, fmt.Errorf("MaxLearnLength must not be negative: %d", c.MaxLearnLength)
 	}

@@ -31,6 +31,7 @@ func init() {
 		"escape":  escape,
 		// Converting.
 		"henkanFirst":    henkanFirst,
+		"autoHenkan":     autoHenkan,
 		"henkanForward":  henkanForward,
 		"kakuteiUndo":    kakuteiUndo,
 		"henkanBackward": henkanBackward,
@@ -295,6 +296,14 @@ func henkanFirst(c *Context, key string) {
 	if s.henkanFeed == "" {
 		return
 	}
+	startHenkan(c)
+	henkanForward(c, "")
+}
+
+// startHenkan starts the conversion of the reading, with its candidates
+// looked up, before the first one is shown.
+func startHenkan(c *Context) {
+	s := &c.state
 	s.kind = stateHenkan
 	s.candidates = nil
 	s.readings = nil
@@ -327,7 +336,83 @@ func henkanFirst(c *Context, key string) {
 			typoCandidates(c)
 		}
 	}
+}
+
+// autoHenkan converts the reading typed as henkanFirst does, when no key
+// came for Config.AutoHenkanDelay (Vim's timer calls it): only when it
+// has candidates, and the reading stays as it is otherwise.
+func autoHenkan(c *Context, _ string) {
+	if !c.canAutoHenkan() {
+		return
+	}
+	s := &c.state
+	saved := *s
+	last, retry := c.typoLast, c.typoRetry
+	kakuteiFeed(c)
+	startHenkan(c)
+	if len(s.candidates) == 0 {
+		// No registration, and no typo to learn of a conversion never
+		// shown.
+		*s = saved
+		c.typoLast, c.typoRetry = last, retry
+		return
+	}
+	s.auto, s.autoReading, s.autoFeed = true, saved.henkanFeed, saved.feed
 	henkanForward(c, "")
+}
+
+// canAutoHenkan is whether the reading may be converted by
+// Config.AutoHenkanDelay now.
+func (c *Context) canAutoHenkan() bool {
+	s := &c.state
+	return c.cfg.AutoHenkanDelay > 0 && c.pendingCandidate == "" &&
+		s.kind == stateInput && s.mode == modeOkuriNasi && s.feedIsKana() &&
+		s.henkanFeed != "" && s.autoKey() != s.autoDeclined &&
+		s.affix == affixNone && !s.directInput &&
+		!strings.ContainsAny(s.henkanFeed, ">") &&
+		utf8.RuneCountInString(s.henkanFeed) >= max(c.cfg.AutoHenkanLength, 1)
+}
+
+// feedIsKana is whether the feed is none, or kana by itself ("n"), which
+// the conversion confirms.
+func (s *state) feedIsKana() bool {
+	if s.feed == "" {
+		return true
+	}
+	r, ok := s.table.find(s.feed)
+	return ok && r.Func == ""
+}
+
+// backFromAutoHenkan goes back from a conversion of Config.AutoHenkanDelay
+// to its reading, for key: a letter goes on with the reading, and the
+// keys of deleteChar (<BS>, <C-h>) only go back (done: nothing more to do
+// with the key). Another key ends the conversion's being automatic.
+func backFromAutoHenkan(c *Context, key string) (done bool) {
+	s := &c.state
+	if s.kind != stateHenkan || !s.auto {
+		return false
+	}
+	toReading := func() {
+		s.kind, s.auto = stateInput, false
+		s.candidates, s.readings, s.index, s.word, s.trace = nil, nil, 0, "", nil
+		s.henkanFeed, s.feed = s.autoReading, s.autoFeed
+	}
+	if _, mapped := c.keymaps["henkan"].keys[key]; mapped {
+		s.auto = false
+		return false
+	}
+	if c.keymaps["input"].keys[key] == "deleteChar" {
+		toReading()
+		s.autoDeclined = s.autoKey()
+		return true
+	}
+	if _, mapped := c.keymaps["input"].keys[key]; !mapped && len(key) == 1 &&
+		('a' <= key[0] && key[0] <= 'z' || key[0] == '-') {
+		toReading()
+		return false
+	}
+	s.auto = false
+	return false
 }
 
 // typoCandidates are, for a reading without okurigana that has no

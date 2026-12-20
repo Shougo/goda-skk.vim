@@ -99,6 +99,13 @@ type state struct {
 	// readings are the readings of the candidates that are not word:
 	// those of a typo corrected (Config.TypoCorrection), by index.
 	readings map[int]string
+	// auto: the conversion was started by Config.AutoHenkanDelay, and
+	// the keys of the reading go back to it: autoReading and autoFeed
+	// ("へんか" and "n" before 変換). autoDeclined is the reading and
+	// feed whose conversion went back by <BS>: not converted again so.
+	auto                  bool
+	autoReading, autoFeed string
+	autoDeclined          string
 }
 
 // reset puts the state back to direct input, keeping the converter and the
@@ -135,6 +142,9 @@ func (s *state) okuri() string {
 	}
 	return s.okuriFeed
 }
+
+// autoKey is the reading and the feed of a reading typed, for autoDeclined.
+func (s *state) autoKey() string { return s.henkanFeed + s.feed }
 
 // bareText is the pre-edit of the state without the markers: what was
 // typed of it.

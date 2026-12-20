@@ -561,6 +561,26 @@ TypoFile		With TypoCorrection, a file of JSON Lines that keeps
 			halves the count, and at 0 the fix is forgotten.
 			The file keeps the readings, not the keys typed.
 
+AutoHenkanDelay		Convert a reading without okurigana as <Space> does
+			when no key is typed for this many milliseconds (0:
+			never).  For the conversion servers
+			(|goda-skk-karukan|), which take time: they convert
+			while you stop to look.  Only a reading that has
+			candidates is converted, and no registration starts.
+			The conversion stays open: a letter goes back to the
+			reading and goes on with it ("Nihon", a pause,
+			then "go" gives ▽にほんご), <BS> and <C-h> go back to
+			the reading (converted again only once it changed),
+			and any other key does what it does while converting
+			(<Space> the next candidate, <C-j> or "," confirms).
+			A reading whose romaji is left ("n" of ▽へんかn) is
+			converted with it as kana. >go
+	AutoHenkanDelay:  800,
+	AutoHenkanLength: 3,
+<
+AutoHenkanLength	How many characters a reading needs for
+			AutoHenkanDelay (default 1).
+
 The fields that default to true, the markers and ShowCandidatesCount are
 pointers: `ImmediatelyCancel: new(false)`, `MarkerHenkan: new("")`,
 `ShowCandidatesCount: new(0)`.
@@ -1266,6 +1286,10 @@ disable		Confirm and disable ("l").
 escape		Confirm, disable and leave insert mode (<Esc>).
 
 henkanFirst	Start the conversion (<Space> on a reading).
+
+autoHenkan	Start the conversion as henkanFirst, only when the
+		reading has candidates, as AutoHenkanDelay does (its
+		timer calls it).
 
 henkanForward	The next candidate (<Space>).
 
