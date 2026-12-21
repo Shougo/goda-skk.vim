@@ -19,21 +19,26 @@ func TestAutoHenkan(t *testing.T) {
 	if s.res.AutoHenkan != 0 {
 		t.Errorf("after the conversion: AutoHenkan = %d", s.res.AutoHenkan)
 	}
-	// A letter goes on with the reading.
-	s.typ("d")
-	if got := s.preedit(); got != "▽かんじd" {
-		t.Fatalf("a letter: %q", got)
+	// A letter confirms and is typed, as after <Space>.
+	s.typ("wo")
+	if got := s.preedit(); s.line != "漢字を" || got != "" {
+		t.Fatalf("a letter: line %q, pre-edit %q", s.line, got)
 	}
-	s.typ("e")
-	if got := s.preedit(); got != "▽かんじで" || s.res.AutoHenkan != 300 {
-		t.Fatalf("goes on: %q, AutoHenkan %d", got, s.res.AutoHenkan)
-	}
-	// Another key confirms, as while converting.
-	s.typ("<bs>")
+	// So does punctuation.
+	s.line = ""
+	s.typ("Kanji")
 	s.call("autoHenkan")
 	s.typ(",")
 	if s.line != "漢字、" {
 		t.Errorf("punctuation: line %q", s.line)
+	}
+	// And the start of another reading.
+	s.line = ""
+	s.typ("Kanji")
+	s.call("autoHenkan")
+	s.typ("Henkan ")
+	if got := s.preedit(); s.line != "漢字▼変換" || got != "▼変換" {
+		t.Errorf("another reading: line %q, pre-edit %q", s.line, got)
 	}
 }
 
@@ -47,12 +52,14 @@ func TestAutoHenkanFeedN(t *testing.T) {
 	if got := s.preedit(); got != "▼変換" {
 		t.Fatalf("converted: %q", got)
 	}
-	// The "n" is typed still: it goes on with the letter.
+	// A letter confirms the "n" as ん.
 	s.typ("a")
-	if got := s.preedit(); got != "▽へんかな" {
-		t.Errorf("a letter: %q", got)
+	if got := s.preedit(); s.line != "変換あ" || got != "" {
+		t.Errorf("a letter: line %q, pre-edit %q", s.line, got)
 	}
-	s.typ("<bs>n")
+	s.line = ""
+	s.typ("Henka")
+	s.typ("n")
 	s.call("autoHenkan")
 	s.typ("<bs>")
 	if got := s.preedit(); got != "▽へんかn" || s.res.AutoHenkan != 0 {

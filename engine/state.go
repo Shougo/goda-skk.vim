@@ -100,7 +100,7 @@ type state struct {
 	// those of a typo corrected (Config.TypoCorrection), by index.
 	readings map[int]string
 	// auto: the conversion was started by Config.AutoHenkanDelay, and
-	// the keys of the reading go back to it: autoReading and autoFeed
+	// <BS> goes back to its reading: autoReading and autoFeed
 	// ("へんか" and "n" before 変換). autoDeclined is the reading and
 	// feed whose conversion went back by <BS>: not converted again so.
 	auto                  bool

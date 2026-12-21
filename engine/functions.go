@@ -384,35 +384,24 @@ func (s *state) feedIsKana() bool {
 }
 
 // backFromAutoHenkan goes back from a conversion of Config.AutoHenkanDelay
-// to its reading, for key: a letter goes on with the reading, and the
-// keys of deleteChar (<BS>, <C-h>) only go back (done: nothing more to do
-// with the key). Another key ends the conversion's being automatic.
+// to its reading for the keys of deleteChar (<BS>, <C-h>): done is
+// whether it did, with nothing more to do with the key. Another key does
+// what it does while converting: a letter confirms and is typed, as after
+// <Space>.
 func backFromAutoHenkan(c *Context, key string) (done bool) {
 	s := &c.state
 	if s.kind != stateHenkan || !s.auto {
 		return false
 	}
-	toReading := func() {
-		s.kind, s.auto = stateInput, false
-		s.candidates, s.readings, s.index, s.word, s.trace = nil, nil, 0, "", nil
-		s.henkanFeed, s.feed = s.autoReading, s.autoFeed
-	}
-	if _, mapped := c.keymaps["henkan"].keys[key]; mapped {
-		s.auto = false
-		return false
-	}
-	if c.keymaps["input"].keys[key] == "deleteChar" {
-		toReading()
-		s.autoDeclined = s.autoKey()
-		return true
-	}
-	if _, mapped := c.keymaps["input"].keys[key]; !mapped && len(key) == 1 &&
-		('a' <= key[0] && key[0] <= 'z' || key[0] == '-') {
-		toReading()
-		return false
-	}
 	s.auto = false
-	return false
+	if _, mapped := c.keymaps["henkan"].keys[key]; mapped || c.keymaps["input"].keys[key] != "deleteChar" {
+		return false
+	}
+	s.kind = stateInput
+	s.candidates, s.readings, s.index, s.word, s.trace = nil, nil, 0, "", nil
+	s.henkanFeed, s.feed = s.autoReading, s.autoFeed
+	s.autoDeclined = s.autoKey()
+	return true
 }
 
 // typoCandidates are, for a reading without okurigana that has no

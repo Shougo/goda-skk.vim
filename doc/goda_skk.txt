@@ -567,14 +567,15 @@ AutoHenkanDelay		Convert a reading without okurigana as <Space> does
 			(|goda-skk-karukan|), which take time: they convert
 			while you stop to look.  Only a reading that has
 			candidates is converted, and no registration starts.
-			The conversion stays open: a letter goes back to the
-			reading and goes on with it ("Nihon", a pause,
-			then "go" gives ▽にほんご), <BS> and <C-h> go back to
-			the reading (converted again only once it changed),
-			and any other key does what it does while converting
-			(<Space> the next candidate, <C-j> or "," confirms).
-			A reading whose romaji is left ("n" of ▽へんかn) is
-			converted with it as kana.
+			Then you go on typing: a key does what it does
+			while converting (a letter or "," confirms and is
+			typed, <Space> shows the next candidate: "Nihon", a
+			pause, then "go" gives 日本ご).  <BS> and <C-h> go
+			back to the reading instead (converted again only
+			once it changed: <BS> again and "go" gives
+			▽にほご).  A reading whose romaji is left ("n" of
+			▽へんかn) is converted with it as kana, which <BS>
+			gives back.
 			At half the delay, the servers of conversion
 			(the dictionaries that take the text before, and
 			those of Rerank) are asked for the reading in the
