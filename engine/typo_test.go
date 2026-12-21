@@ -287,7 +287,7 @@ func TestTypoCorrectionFallback(t *testing.T) {
 		// Another dictionary does: no corrections.
 		{convertAll{}, []string{"でんさ!"}},
 	} {
-		s := newSim(t, Config{Dictionaries: []Dictionary{NewJisyo(path, "utf-8"), tc.d}, TypoCorrection: true})
+		s := newSim(t, Config{Dictionaries: []Dictionary{NewJisyo(path, "utf-8"), tc.d}, TypoCorrection: true, TypoFirstLength: new(0)})
 		s.typ("Denhsa ")
 		if !slices.Equal(s.p.c.state.candidates, tc.want) {
 			t.Errorf("%T: %q", tc.d, s.p.c.state.candidates)
@@ -295,7 +295,7 @@ func TestTypoCorrectionFallback(t *testing.T) {
 		s.typ("<c-g>")
 	}
 	// Not twice what the Fallback dictionary gave.
-	s := newSim(t, Config{Dictionaries: []Dictionary{NewJisyo(path, "utf-8"), Fallback(convertAll{})}, TypoCorrection: true})
+	s := newSim(t, Config{Dictionaries: []Dictionary{NewJisyo(path, "utf-8"), Fallback(convertAll{})}, TypoCorrection: true, TypoFirstLength: new(0)})
 	s.typ("Gakkoo ")
 	if got := s.p.c.state.candidates; !slices.Equal(got, []string{"学校お", "學校", "学校"}) {
 		t.Errorf("%q", got)
@@ -306,12 +306,51 @@ func TestTypoCorrectionFallback(t *testing.T) {
 	}
 }
 
+// A short reading that only the Fallback dictionary converts, a key off:
+// the corrections first (TypoFirstLength), the fix learned first of them.
+func TestTypoCorrectionFirst(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "SKK-JISYO.typo")
+	if err := os.WriteFile(path, []byte(typoJisyo+"もんだい /問題/\nよてい /予定/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		keys   string
+		length int
+		want   []string
+	}{
+		// a and i swapped (mondai).
+		{"Mondia ", 5, []string{"問題", "もんぢあ!"}},
+		{"Mondia ", 4, []string{"問題", "もんぢあ!"}},
+		{"Mondia ", 3, []string{"もんぢあ!", "問題"}},
+		{"Denhsa ", 0, []string{"でんさ!", "電車"}},
+	} {
+		s := newSim(t, Config{Dictionaries: []Dictionary{NewJisyo(path, "utf-8"), Fallback(convertAll{})}, TypoCorrection: true, TypoFirstLength: new(tc.length)})
+		s.typ(tc.keys)
+		if got := s.p.c.state.candidates; !slices.Equal(got, tc.want) {
+			t.Errorf("%q, TypoFirstLength %d: %q", tc.keys, tc.length, got)
+		}
+	}
+
+	// The fix learned of "yotie" (予定) stays first, and the reading's own
+	// candidate comes after.
+	s := newSim(t, Config{Dictionaries: []Dictionary{NewJisyo(path, "utf-8"), Fallback(convertAll{})}, TypoCorrection: true})
+	s.typ("Yotie ")
+	if got := s.p.c.state.candidates; !slices.Equal(got, []string{"予定", "よちえ!"}) {
+		t.Errorf("yotie: %q", got)
+	}
+	s.typ("<c-j>")
+	s.typ("Yotie ")
+	if got := s.p.c.state.candidates; !slices.Equal(got, []string{"予定", "よちえ!"}) {
+		t.Errorf("yotie learned: %q", got)
+	}
+}
+
 func TestTypoCorrectionLearned(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "SKK-JISYO.typo")
 	if err := os.WriteFile(path, []byte(typoJisyo+"よてい /予定/\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s := newSim(t, Config{Dictionaries: []Dictionary{NewJisyo(path, "utf-8"), Fallback(convertAll{})}, TypoCorrection: true})
+	s := newSim(t, Config{Dictionaries: []Dictionary{NewJisyo(path, "utf-8"), Fallback(convertAll{})}, TypoCorrection: true, TypoFirstLength: new(0)})
 	conv := func(keys string, want ...string) {
 		t.Helper()
 		s.typ(keys)

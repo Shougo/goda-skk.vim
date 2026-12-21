@@ -540,8 +540,19 @@ TypoCorrection		Correct a typo of a reading without okurigana that
 			those found.  A reading that only a Fallback
 			dictionary converts (|goda-skk-karukan|, which
 			converts any reading) gets them too, after its first
-			candidate.  The edits follow the typo corrector of
-			Mozlumi.
+			candidate, or before it for a short reading
+			(TypoFirstLength).  The edits follow the typo
+			corrector of Mozlumi.
+
+TypoFirstLength		With TypoCorrection, a reading of at most this many
+			characters that only a Fallback dictionary converts
+			gets the candidates of a reading a key off (an edit
+			of one key) first, before those of the Fallback
+			dictionary (5; new(0) for never): "mondia" (▽もんぢあ,
+			a and i swapped) gives 問題 first.  A longer one is
+			more likely a phrase that only the Fallback
+			dictionary knows.  The fix learned (TypoFile) stays
+			first of them.
 
 TypoFile		With TypoCorrection, a file of JSON Lines that keeps
 			the typos fixed by typing again (default:
@@ -590,9 +601,9 @@ AutoHenkanDelay		Convert a reading without okurigana as <Space> does
 AutoHenkanLength	How many characters a reading needs for
 			AutoHenkanDelay (default 1).
 
-The fields that default to true, the markers and ShowCandidatesCount are
-pointers: `ImmediatelyCancel: new(false)`, `MarkerHenkan: new("")`,
-`ShowCandidatesCount: new(0)`.
+The fields that default to true, the markers, ShowCandidatesCount and
+TypoFirstLength are pointers: `ImmediatelyCancel: new(false)`,
+`MarkerHenkan: new("")`, `ShowCandidatesCount: new(0)`.
 
 skkeleton's register_kanatable() and register_keymap() are written as: >go
 
@@ -1228,7 +1239,8 @@ typo		Of "skk": when no reading of a dictionary file or of the
 		|goda-skk-config|, whatever it is), and each reading in
 		hiragana, the most plausible reading first (false); after
 		the first item of the servers, which complete any reading
-		(CompleteLength of |goda-skk-karukan|).  Their
+		(CompleteLength of |goda-skk-karukan|), or before it for a
+		short reading (TypoFirstLength, |goda-skk-config|).  Their
 		menu is the reading corrected: ▽かんき typed "kanki": 漢字,
 		感じ and かんじ, with "→かんじ".  The reading in hiragana
 		is not learned.  Not with romaji not yet kana (▽かんk).

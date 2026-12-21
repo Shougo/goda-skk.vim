@@ -408,7 +408,8 @@ func backFromAutoHenkan(c *Context, key string) (done bool) {
 // candidates, those of the readings its keys may have been meant for
 // (Config.TypoCorrection): they come before the registration. A reading
 // that only a Fallback dictionary converts (dictionary/karukan, which
-// converts any reading) gets them after its first candidate.
+// converts any reading) gets them after its first candidate, or before it
+// for a short reading (Config.TypoFirstLength) a key off.
 func typoCandidates(c *Context) {
 	s := &c.state
 	if s.mode != modeOkuriNasi || s.affix != affixNone || s.directInput {
@@ -419,7 +420,23 @@ func typoCandidates(c *Context) {
 		return
 	}
 	pos := min(1, len(s.candidates))
-	for _, r := range c.lib.typoReadings(c.ctx, s.table, raw, s.word, typoMaxReadings, true) {
+	readings := c.lib.typoReadings(c.ctx, s.table, raw, s.word, typoMaxReadings, true)
+	if len(readings) > 0 && !readings[0].twoKeys && c.cfg.typoFirst(s.word) {
+		// A short reading a key off one of the dictionaries: more likely
+		// a typo than a word only the Fallback dictionary knows. The
+		// fix learned (typoFixCandidate) stays first of them.
+		pos = 0
+		if r, ok := s.readings[1]; ok && len(s.candidates) > 1 {
+			fix := s.candidates[1]
+			s.candidates = slices.Delete(s.candidates, 1, 2)
+			delete(s.readings, 1)
+			s.insertCandidates(0, r, []string{fix})
+		}
+		if _, ok := s.readings[0]; ok {
+			pos = 1
+		}
+	}
+	for _, r := range readings {
 		var cands []string
 		for _, cand := range c.lib.lookup(c.ctx, OkuriNasi, r.reading, c.before) {
 			// Not again what the Fallback dictionary gave.

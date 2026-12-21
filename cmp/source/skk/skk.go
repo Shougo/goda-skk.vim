@@ -72,7 +72,8 @@ type Params struct {
 	// engine.Config.TypoCorrection, the one chosen is learned in its
 	// TypoFile (see engine.Plugin.TypoDone): it comes first among them,
 	// also for a reading of a dictionary file, and they come first once
-	// it was chosen 3 times.
+	// it was chosen 3 times, or for a short reading
+	// (engine.Config.TypoFirstLength).
 	Typo bool `json:"typo"`
 }
 
@@ -127,16 +128,18 @@ func (s source) Gather(ctx context.Context, _ sdk.Host, c *cmp.Context) (cmp.Gat
 	// typo: the candidates of a typo corrected, from typoAt. The items
 	// before are those of the servers (no dictionary file has the
 	// reading): they come after the first (a conversion of the reading
-	// typed by dictionary/karukan), or first once the fix learned was
-	// chosen often enough (as in a conversion).
+	// typed by dictionary/karukan), or first for a short reading or once
+	// the fix learned was chosen often enough (as in a conversion).
 	var typo []engine.OkuriCompletion
+	var typos []engine.Completion
 	if s.params.Typo {
-		for _, co := range s.p.CompleteTypo(ctx, r) {
+		typos = s.p.CompleteTypo(ctx, r)
+		for _, co := range typos {
 			typo = append(typo, engine.OkuriCompletion{Reading: co.Reading, Candidate: co.Candidate, Order: co.Order})
 		}
 	}
 	typoAt := min(1, len(cs))
-	if len(typo) > 0 && s.p.TypoFirst(r.Kana) {
+	if len(typo) > 0 && s.p.TypoFirst(r.Kana, typos) {
 		typoAt = 0
 	}
 	cs = slices.Insert(cs, typoAt, typo...)

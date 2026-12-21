@@ -240,14 +240,25 @@ func (server) CompleteContext(_ context.Context, reading, _ string) ([]engine.En
 }
 
 func TestTypoServer(t *testing.T) {
-	e := sourcetest.NewWithDictionaries(t, nil, server{})
-	s := New(e.P, Params{Typo: true})
-	e.Line = "x"
-	e.Type("Kanki")
-	g := e.Gather(s)
-	// The corrections after the first item of the server.
-	if got := sourcetest.Words(g); !slices.Equal(got, []string{"かんき!", "漢字", "感じ", "かんじ", "かんき?"}) {
-		t.Errorf("gather: %v %q", got, sourcetest.Menus(g))
+	for _, tc := range []struct {
+		length int
+		want   []string
+	}{
+		// A short reading a key off: the corrections first.
+		{5, []string{"漢字", "感じ", "かんじ", "かんき!", "かんき?"}},
+		{3, []string{"漢字", "感じ", "かんじ", "かんき!", "かんき?"}},
+		// A longer one: after the first item of the server.
+		{2, []string{"かんき!", "漢字", "感じ", "かんじ", "かんき?"}},
+		{0, []string{"かんき!", "漢字", "感じ", "かんじ", "かんき?"}},
+	} {
+		e := sourcetest.NewWithConfig(t, engine.Config{Dictionaries: []engine.Dictionary{server{}}, TypoFirstLength: new(tc.length)})
+		s := New(e.P, Params{Typo: true})
+		e.Line = "x"
+		e.Type("Kanki")
+		g := e.Gather(s)
+		if got := sourcetest.Words(g); !slices.Equal(got, tc.want) {
+			t.Errorf("TypoFirstLength %d: %v %q", tc.length, got, sourcetest.Menus(g))
+		}
 	}
 }
 
@@ -276,7 +287,7 @@ func TestTypoDone(t *testing.T) {
 // The fix learned comes first among the corrections, and first of all once
 // chosen 3 times.
 func TestTypoOrder(t *testing.T) {
-	e := sourcetest.NewWithConfig(t, engine.Config{TypoCorrection: true, Dictionaries: []engine.Dictionary{server{}}})
+	e := sourcetest.NewWithConfig(t, engine.Config{TypoCorrection: true, Dictionaries: []engine.Dictionary{server{}}, TypoFirstLength: new(0)})
 	s := New(e.P, Params{Typo: true})
 	gather := func() []string {
 		e.Line = "x"

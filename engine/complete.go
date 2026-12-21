@@ -89,12 +89,22 @@ func (p *Plugin) CompleteTypo(ctx context.Context, r Reading) []Completion {
 	return out
 }
 
-// TypoFirst reports whether the fix learned for the reading typed was
-// chosen often enough to come first (as in a conversion): the candidates
-// of CompleteTypo go before the others then, after the first otherwise.
-func (p *Plugin) TypoFirst(typed string) bool {
-	fix, ok := p.lib.typoFixes.find(typed)
-	return ok && fix.Count >= typoFixFirst
+// TypoFirst reports whether typo, the candidates of CompleteTypo for the
+// reading typed, go before the others, as in a conversion: the fix learned
+// for it was chosen often enough, or the reading is short
+// (Config.TypoFirstLength) and they have the readings a key off (no
+// dictionary file has a reading that starts with it). They go after the
+// first otherwise.
+func (p *Plugin) TypoFirst(typed string, typo []Completion) bool {
+	fix, learned := p.lib.typoFixes.find(typed)
+	if learned && fix.Count >= typoFixFirst {
+		return true
+	}
+	n := 0
+	if learned {
+		n = 1
+	}
+	return len(typo) > n && p.cfg.typoFirst(typed)
 }
 
 // Complete returns the candidates of the readings that start with r (and go

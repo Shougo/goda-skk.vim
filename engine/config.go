@@ -120,6 +120,12 @@ type Config struct {
 	// AutoHenkanLength is how many characters a reading needs for
 	// AutoHenkanDelay (default 1).
 	AutoHenkanLength int
+	// TypoFirstLength: with TypoCorrection, a reading of at most this
+	// many characters that only a Fallback dictionary converts gets the
+	// candidates of a reading a key off first, before those of the
+	// Fallback dictionary (default 5; new(0) for never). A longer one is
+	// more likely a phrase that only it knows.
+	TypoFirstLength *int
 }
 
 // Defaults is the default configuration.
@@ -129,6 +135,7 @@ var Defaults = Config{
 	MarkerHenkanSelect:  new("▼"),
 	ShowCandidatesCount: new(4),
 	SelectCandidateKeys: "asdfjkl",
+	TypoFirstLength:     new(5),
 }
 
 // fill returns c with the defaults filled in, or an error for an invalid
@@ -177,6 +184,9 @@ func (c *Config) fillDefaults() {
 	if c.ShowCandidatesCount == nil || *c.ShowCandidatesCount < 0 {
 		c.ShowCandidatesCount = new(*Defaults.ShowCandidatesCount)
 	}
+	if c.TypoFirstLength == nil || *c.TypoFirstLength < 0 {
+		c.TypoFirstLength = new(*Defaults.TypoFirstLength)
+	}
 	if c.SelectCandidateKeys == "" {
 		c.SelectCandidateKeys = Defaults.SelectCandidateKeys
 	}
@@ -185,6 +195,12 @@ func (c *Config) fillDefaults() {
 			*p = new(true)
 		}
 	}
+}
+
+// typoFirst reports whether the corrections of the typos of reading come
+// before the candidates of a Fallback dictionary (TypoFirstLength).
+func (c *Config) typoFirst(reading string) bool {
+	return utf8.RuneCountInString(reading) <= *c.TypoFirstLength
 }
 
 // checkSelectCandidateKeys: a key for each of the 7 candidates shown.

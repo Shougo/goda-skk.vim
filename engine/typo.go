@@ -325,6 +325,8 @@ func (t *KanaTable) romaji(reading string) (string, bool) {
 type typoReading struct {
 	reading string
 	cost    float64
+	// twoKeys: an edit of two keys.
+	twoKeys bool
 }
 
 // typoReadings returns the readings without okurigana, at most limit, that
@@ -338,7 +340,7 @@ func (l *library) typoReadings(ctx context.Context, table *KanaTable, raw, typed
 	}
 	seen := map[string]bool{typed: true}
 	var out []typoReading
-	check := func(edits []typoEdit, max int) {
+	check := func(edits []typoEdit, max int, twoKeys bool) {
 		for i, e := range edits {
 			if i >= max || ctx.Err() != nil {
 				return
@@ -355,13 +357,13 @@ func (l *library) typoReadings(ctx context.Context, table *KanaTable, raw, typed
 			}
 			seen[kana] = true
 			if l.hasLocalReading(ctx, kana) {
-				out = append(out, typoReading{kana, e.cost})
+				out = append(out, typoReading{kana, e.cost, twoKeys})
 			}
 		}
 	}
-	check(typoEdits(raw, true), typoMaxChecked)
+	check(typoEdits(raw, true), typoMaxChecked, false)
 	if len(out) == 0 && twoEdits && len(raw) >= typoTwoEditsMinKeys {
-		check(typoTwoEdits(raw, typoTwoEditsChecked), typoTwoEditsChecked)
+		check(typoTwoEdits(raw, typoTwoEditsChecked), typoTwoEditsChecked, true)
 	}
 	// The readings learned first among those as plausible.
 	learned := map[string]bool{}
