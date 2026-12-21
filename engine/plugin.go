@@ -285,6 +285,15 @@ func (p *Plugin) run(ctx context.Context, h sdk.Host, fn string, keys []string, 
 	c.ctx, c.host = ctx, h
 	c.popup, c.disable, c.reenable = nil, false, false
 	c.setStatus(st)
+	if fn == "autoHenkan" && (st.PumVisible && st.Selected >= 0 || !strings.HasSuffix(st.PrevInput, c.text())) {
+		// The timer of Config.AutoHenkanDelay came after something
+		// else than a key of the input method: an item of the
+		// completion selected (<Tab>) or inserted over the reading,
+		// a cursor moved. Nothing is done, not even starting over
+		// from the buffer, which would leave the reading there as
+		// text.
+		return p.result(""), nil
+	}
 	// Where the cursor goes back to after kakuteiUndo is only good while
 	// something is typed there.
 	if !c.hasPendingInput() {

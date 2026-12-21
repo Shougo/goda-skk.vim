@@ -183,3 +183,31 @@ func TestAutoHenkanConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestAutoHenkanCompletion(t *testing.T) {
+	// An item of the completion selected with <Tab> and inserted over
+	// the reading: the timer does nothing, and the reading stays.
+	s := newSim(t, Config{AutoHenkanDelay: 300})
+	s.typ("Kanji")
+	s.pum, s.selected, s.uninserted = true, 0, s.line
+	s.line = "漢字"
+	s.call("autoHenkan")
+	if got := s.preedit(); got != "▽かんじ" || s.line != "漢字" || s.res.Stale != "" {
+		t.Errorf("item inserted: pre-edit %q, line %q, stale %q", got, s.line, s.res.Stale)
+	}
+	// Back to no item selected, the reading there again: converted.
+	s.selected, s.line = -1, s.uninserted
+	s.call("autoHenkan")
+	if got := s.preedit(); got != "▼漢字" {
+		t.Errorf("no item selected: %q", got)
+	}
+
+	// Selected without being inserted (noinsert): not converted either.
+	s = newSim(t, Config{AutoHenkanDelay: 300})
+	s.typ("Kanji")
+	s.pum, s.selected, s.uninserted = true, 0, s.line
+	s.call("autoHenkan")
+	if got := s.preedit(); got != "▽かんじ" {
+		t.Errorf("item selected: %q", got)
+	}
+}
