@@ -329,11 +329,13 @@ func startHenkan(c *Context) {
 	s.trace, c.lib.trace = c.lib.trace, nil
 	if c.cfg.TypoCorrection {
 		// Corrected when no dictionary but a Fallback one has the
-		// reading, whatever was learned for it.
-		correct := len(s.candidates) == 0 || fellBack
+		// reading, whatever was learned for it, or only the user
+		// dictionary: a typo learned (converted to katakana, say),
+		// corrected after it.
+		correct := len(s.candidates) == 0 || fellBack || c.onlyLearned()
 		c.typoFixCandidate()
 		if correct {
-			typoCandidates(c)
+			typoCandidates(c, fellBack)
 		}
 	}
 }
@@ -410,7 +412,7 @@ func backFromAutoHenkan(c *Context, key string) (done bool) {
 // that only a Fallback dictionary converts (dictionary/karukan, which
 // converts any reading) gets them after its first candidate, or before it
 // for a short reading (Config.TypoFirstLength) a key off.
-func typoCandidates(c *Context) {
+func typoCandidates(c *Context, fellBack bool) {
 	s := &c.state
 	if s.mode != modeOkuriNasi || s.affix != affixNone || s.directInput {
 		return
@@ -421,7 +423,7 @@ func typoCandidates(c *Context) {
 	}
 	pos := min(1, len(s.candidates))
 	readings := c.lib.typoReadings(c.ctx, s.table, raw, s.word, typoMaxReadings, true)
-	if len(readings) > 0 && !readings[0].twoKeys && c.cfg.typoFirst(s.word) {
+	if fellBack && len(readings) > 0 && !readings[0].twoKeys && c.cfg.typoFirst(s.word) {
 		// A short reading a key off one of the dictionaries: more likely
 		// a typo than a word only the Fallback dictionary knows. The
 		// fix learned (typoFixCandidate) stays first of them.
@@ -447,6 +449,19 @@ func typoCandidates(c *Context) {
 		s.insertCandidates(pos, r.reading, cands)
 		pos += len(cands)
 	}
+}
+
+// onlyLearned reports whether the candidates of the reading converted are
+// only those of the user dictionary: no dictionary file has it, and no
+// other dictionary gave more.
+func (c *Context) onlyLearned() bool {
+	s := &c.state
+	u := c.lib.user
+	if u == nil || s.mode != modeOkuriNasi || c.lib.hasReadingIn(c.ctx, s.word, false) {
+		return false
+	}
+	cs, err := u.Lookup(c.ctx, OkuriNasi, s.word)
+	return err == nil && len(cs) > 0 && len(cs) == len(s.candidates)
 }
 
 // insertCandidates puts cands of reading at pos of the candidates.

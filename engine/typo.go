@@ -406,9 +406,18 @@ func isKanaReading(s string) bool {
 // has the reading without okurigana (the servers are not asked: hundreds of
 // readings are checked).
 func (l *library) hasLocalReading(ctx context.Context, reading string) bool {
+	return l.hasReadingIn(ctx, reading, true)
+}
+
+// hasReadingIn is hasLocalReading, of the dictionary files only without
+// user.
+func (l *library) hasReadingIn(ctx context.Context, reading string, user bool) bool {
 	for _, d := range l.all() {
 		inner, opt := unwrap(d)
 		if _, ok := inner.(blockDictionary); !ok || skipped(inner, opt) {
+			continue
+		}
+		if !user && l.user != nil && inner == Dictionary(l.user) {
 			continue
 		}
 		if cs, err := inner.Lookup(ctx, OkuriNasi, reading); err == nil && len(cs) > 0 {
@@ -442,10 +451,14 @@ func (j *jisyo) hasPrefix(prefix string) bool {
 }
 
 // hasLocalPrefix reports whether a reading without okurigana of a
-// dictionary file or of the user dictionary starts with prefix.
-func (l *library) hasLocalPrefix(ctx context.Context, prefix string) bool {
+// dictionary file, or of the user dictionary with user, starts with
+// prefix.
+func (l *library) hasLocalPrefix(ctx context.Context, prefix string, user bool) bool {
 	for _, d := range l.all() {
 		inner, opt := unwrap(d)
+		if !user && l.user != nil && inner == Dictionary(l.user) {
+			continue
+		}
 		if pd, ok := inner.(prefixDictionary); ok && !skipped(inner, opt) && pd.hasPrefix(ctx, prefix) {
 			return true
 		}

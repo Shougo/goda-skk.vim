@@ -315,3 +315,23 @@ func TestTypoOrder(t *testing.T) {
 		t.Errorf("weakened: %v", got)
 	}
 }
+
+// A reading only the user dictionary has (a typo converted to katakana,
+// learned with RegisterConvertResult) gets the corrections too, after what
+// it learned.
+func TestTypoLearnedReading(t *testing.T) {
+	e := sourcetest.NewWithConfig(t, engine.Config{RegisterConvertResult: true, Dictionaries: []engine.Dictionary{engine.Fallback(engine.NoLearn(server{}))}})
+	s := New(e.P, Params{Typo: true, Okuri: true})
+	e.Line = "x"
+	e.Type("Kanki")
+	e.Type("q")
+	if e.Line != "xカンキ" {
+		t.Fatalf("katakana: %q", e.Line)
+	}
+	e.Line = "x"
+	e.Type("Kanki")
+	g := e.Gather(s)
+	if got := sourcetest.Words(g); !slices.Equal(got, []string{"カンキ", "漢字", "感じ", "かんじ"}) {
+		t.Errorf("gather: %v %q", got, sourcetest.Menus(g))
+	}
+}

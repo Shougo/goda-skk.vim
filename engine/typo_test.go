@@ -411,3 +411,33 @@ func TestTypoFixDeleted(t *testing.T) {
 		}
 	}
 }
+
+// A reading only the user dictionary has (a typo converted to katakana,
+// learned with RegisterConvertResult) gets the corrections after what it
+// learned, not before even for a short reading.
+func TestTypoCorrectionLearnedReading(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "SKK-JISYO.typo")
+	if err := os.WriteFile(path, []byte(typoJisyo+"もんだい /問題/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := newSim(t, Config{Dictionaries: []Dictionary{NewJisyo(path, "utf-8"), Fallback(NoLearn(convertAll{}))}, TypoCorrection: true, RegisterConvertResult: true})
+	s.typ("Mondiaq")
+	if s.line != "モンヂア" {
+		t.Fatalf("katakana: %q", s.line)
+	}
+	s.line = ""
+	s.typ("Mondia ")
+	if got := s.p.c.state.candidates; !slices.Equal(got, []string{"モンヂア", "問題"}) {
+		t.Errorf("learned: %q", got)
+	}
+	// A reading of a dictionary file learned: not corrected.
+	s.typ("<c-g>")
+	s.line = ""
+	s.typ("Denhsa ")
+	s.typ("<c-j>")
+	s.line = ""
+	s.typ("Densya ")
+	if got := s.p.c.state.candidates; !slices.Equal(got, []string{"電車"}) {
+		t.Errorf("of a file: %q", got)
+	}
+}

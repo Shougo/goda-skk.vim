@@ -65,8 +65,8 @@ type Params struct {
 	Okuri bool `json:"okuri"`
 	// Typo puts, after the first item, the candidates of the readings that
 	// the keys typed may have been meant for, a key off, and each reading
-	// in hiragana, when no reading of a dictionary file or of the user
-	// dictionary starts with the reading typed (see
+	// in hiragana, when no reading of a dictionary file starts with the
+	// reading typed (see
 	// engine.Plugin.CompleteTypo): their menu is the reading corrected
 	// ("→でんしゃ" for "でんさ" typed "denhsa"). With
 	// engine.Config.TypoCorrection, the one chosen is learned in its
@@ -139,7 +139,7 @@ func (s source) Gather(ctx context.Context, _ sdk.Host, c *cmp.Context) (cmp.Gat
 		}
 	}
 	typoAt := min(1, len(cs))
-	if len(typo) > 0 && s.p.TypoFirst(r.Kana, typos) {
+	if len(typo) > 0 && s.p.TypoFirst(ctx, r.Kana, typos) {
 		typoAt = 0
 	}
 	cs = slices.Insert(cs, typoAt, typo...)

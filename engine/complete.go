@@ -56,7 +56,8 @@ func (p *Plugin) Reading() (Reading, bool) {
 }
 
 // CompleteTypo returns, for a reading typed that no reading of a dictionary
-// file or of the user dictionary starts with, the candidates of the
+// file starts with (the user dictionary may have learned a typo), the
+// candidates of the
 // readings its keys may have been meant for (those of
 // Config.TypoCorrection, whatever it is), the most plausible reading
 // first: its candidates, and the reading itself in hiragana last
@@ -74,7 +75,9 @@ func (p *Plugin) CompleteTypo(ctx context.Context, r Reading) []Completion {
 	if learned {
 		out = append(out, Completion{fix.Fix, fix.Word, order(OkuriNasi, fix.Fix, fix.Word)})
 	}
-	if r.Raw == "" || p.lib.hasLocalPrefix(ctx, r.Kana) {
+	// A reading only the user dictionary has may be a typo learned
+	// (converted to katakana, say): corrected too, after it.
+	if r.Raw == "" || p.lib.hasLocalPrefix(ctx, r.Kana, false) {
 		return out
 	}
 	for _, t := range p.lib.typoReadings(ctx, p.cfg.KanaTable, r.Raw, r.Kana, typoMaxReadings, false) {
@@ -93,9 +96,9 @@ func (p *Plugin) CompleteTypo(ctx context.Context, r Reading) []Completion {
 // reading typed, go before the others, as in a conversion: the fix learned
 // for it was chosen often enough, or the reading is short
 // (Config.TypoFirstLength) and they have the readings a key off (no
-// dictionary file has a reading that starts with it). They go after the
-// first otherwise.
-func (p *Plugin) TypoFirst(typed string, typo []Completion) bool {
+// dictionary file nor the user dictionary has a reading that starts with
+// it). They go after the first otherwise.
+func (p *Plugin) TypoFirst(ctx context.Context, typed string, typo []Completion) bool {
 	fix, learned := p.lib.typoFixes.find(typed)
 	if learned && fix.Count >= typoFixFirst {
 		return true
@@ -104,7 +107,8 @@ func (p *Plugin) TypoFirst(typed string, typo []Completion) bool {
 	if learned {
 		n = 1
 	}
-	return len(typo) > n && p.cfg.typoFirst(typed)
+	// Not before what the user dictionary learned.
+	return len(typo) > n && p.cfg.typoFirst(typed) && !p.lib.hasLocalPrefix(ctx, typed, true)
 }
 
 // Complete returns the candidates of the readings that start with r (and go
