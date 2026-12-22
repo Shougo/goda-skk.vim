@@ -4,7 +4,8 @@
 # user service of systemd, or restarts it: run it again to update Sweet IME.
 #
 #	sh tools/sweet-server.sh --uninstall
-#	sh tools/sweet-server.sh [--port PORT] [--zenz MODEL] [directory]
+#	sh tools/sweet-server.sh [--port PORT] [--zenz MODEL]
+#		[--context-stats | --no-context-stats] [directory]
 #
 # The sweet-ime repository is cloned into the directory, or pulled there
 # (default ~/.cache/goda-skk/sweet-ime), with the dictionary of Mozc
@@ -22,19 +23,28 @@
 # without --zenz the model installed (or none) is kept, and its name is
 # told.
 #
+# --context-stats installs the context statistics of Sweet IME
+# (system.ctx, about 120 MB, CC BY-SA 4.0, not in its sources): the table
+# of the release that its settings app downloads, checked by the SHA-256
+# that its source pins. sweet-server ranks the homophones better with it.
+# Once installed, it is updated when Sweet IME pins another table;
+# --no-context-stats removes it.
+#
 # The service listens on 127.0.0.1:PORT (default 3000, that of
 # sweet.DefaultURL and karukan-server: give another one to run both): its
 # unit is written again each time.
 set -eu
 
 usage() {
-	echo "usage: $0 [--port PORT] [--zenz small|xsmall|none] [directory]" >&2
+	echo "usage: $0 [--port PORT] [--zenz small|xsmall|none]" \
+		"[--context-stats | --no-context-stats] [directory]" >&2
 	echo "       $0 --uninstall" >&2
 	exit 2
 }
 port=
 uninstall=
 zenz=
+stats=
 while [ $# -gt 0 ]; do
 	case $1 in
 	-p | --port)
@@ -53,6 +63,14 @@ while [ $# -gt 0 ]; do
 		;;
 	--zenz=*)
 		zenz=${1#--zenz=}
+		shift
+		;;
+	--context-stats)
+		stats=yes
+		shift
+		;;
+	--no-context-stats)
+		stats=no
 		shift
 		;;
 	--uninstall)
@@ -84,7 +102,7 @@ unit=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/sweet-server.service
 # --uninstall: stop the service and remove the unit and the binary; the
 # source, the dictionary and the model stay.
 if [ -n "$uninstall" ]; then
-	[ -z "$port" ] && [ -z "$zenz" ] || usage
+	[ -z "$port" ] && [ -z "$zenz" ] && [ -z "$stats" ] || usage
 	if command -v systemctl >/dev/null 2>&1 && [ -f "$unit" ]; then
 		systemctl --user disable -q --now sweet-server || true
 		rm -f "$unit"
@@ -186,6 +204,50 @@ none)
 	else
 		echo "No model (--zenz none): sweet-server converts by the" \
 			"dictionary only."
+	fi
+	;;
+esac
+
+# The context statistics: a table installed is kept up to date.
+ctx=$data/system.ctx
+if [ -z "$stats" ] && [ -f "$ctx" ]; then
+	stats=yes
+fi
+case $stats in
+yes)
+	# The release and the SHA-256 that the settings app downloads.
+	pin=$src/crates/settings/src/context_stats.rs
+	tag=$(sed -n 's/^const TAG: &str = "\([A-Za-z0-9.-]*\)";.*/\1/p' "$pin")
+	sum=$(sed -n 's/^const SHA256: &str = "\([0-9a-f]*\)";.*/\1/p' "$pin")
+	if [ -z "$tag" ] || [ -z "$sum" ]; then
+		echo "The table of the context statistics not found in $pin." >&2
+		exit 1
+	fi
+	if [ -f "$ctx" ] && [ "$(sha256sum <"$ctx" | cut -d ' ' -f 1)" = "$sum" ]; then
+		echo "Kept the context statistics $tag ($ctx)."
+	else
+		echo "Downloading the context statistics $tag (about 120 MB)..."
+		part=$ctx.part-$$
+		if ! curl -fL --progress-bar --proto =https -o "$part" \
+			"https://github.com/frost-1256/sweet-ime/releases/download/$tag/system.ctx" ||
+			[ "$(sha256sum <"$part" | cut -d ' ' -f 1)" != "$sum" ]; then
+			rm -f "$part"
+			echo "Could not download the context statistics $tag" \
+				"(or its SHA-256 is not $sum)." >&2
+			exit 1
+		fi
+		# A sweet-server running keeps the table it read until the
+		# service restarts below.
+		mv -f "$part" "$ctx"
+		echo "Installed the context statistics $tag in $ctx."
+	fi
+	# The record of the settings app of Sweet IME.
+	echo "$sum" >"$ctx.sha256"
+	;;
+no)
+	if [ -f "$ctx" ]; then
+		rm -f "$ctx" "$ctx.sha256"
+		echo "Removed the context statistics ($ctx)."
 	fi
 	;;
 esac

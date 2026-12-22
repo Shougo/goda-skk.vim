@@ -878,13 +878,21 @@ sweet.New({params})                                           *goda-skk-sweet*
 		model (the dictionary only); without it the model
 		installed (or none) is kept, and its name and size are
 		told: a model of Sweet IME's scripts/get-zenz.sh
-		(zenz-v3.1-xsmall by default) has no name there.  Run it again to update Sweet IME: it
+		(zenz-v3.1-xsmall by default) has no name there.
+		"--context-stats" installs the context statistics of Sweet
+		IME (system.ctx, about 120 MB, from its release, checked by
+		the SHA-256 its source pins): sweet-server after Sweet IME
+		2.4.0 reads it and ranks the homophones better (63% to 68%
+		of the ijidokun set of ja-homophone-bench right with
+		zenz-v3.1-small, and 48% to 62% without a model).  Once
+		installed, it is kept up to date; "--no-context-stats"
+		removes it.  Run it again to update Sweet IME: it
 		pulls, builds, rebuilds the system dictionary only when its
 		sources changed, installs and restarts the service; with
 		"--uninstall", it stops the service and removes it and
-		sweet-server (not the source, the dictionary or the model,
-		in ~/.local/share/sweet-ime where Sweet IME has its data
-		too).  More
+		sweet-server (not the source, the dictionary, the model or
+		the context statistics, in ~/.local/share/sweet-ime where
+		Sweet IME has its data too).  More
 		(also on Windows and macOS, where the Sweet IME app has
 		sweet-server): "sweet-server" in docs/ADVANCED.md of Sweet
 		IME (in Japanese).
