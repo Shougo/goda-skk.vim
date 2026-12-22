@@ -94,31 +94,63 @@ func typoEdits(raw string, rare bool) []typoEdit {
 	if !typoKeys(raw) {
 		return nil
 	}
-	best := map[string]float64{}
-	add := func(romaji string, cost float64, pos int) {
-		if romaji == "" || romaji == raw {
-			return
-		}
-		if pos == 0 {
-			cost += typoFirstKey
-		}
-		if c, ok := best[romaji]; !ok || cost < c {
-			best[romaji] = cost
-		}
+	e := typoEditor{raw: raw, best: map[string]float64{}}
+	e.substitute()
+	e.longVowels()
+	e.transpose()
+	e.remove()
+	e.insert(rare)
+	out := make([]typoEdit, 0, len(e.best))
+	for r, c := range e.best {
+		out = append(out, typoEdit{r, c})
 	}
-	replace := func(i int, c byte) string { return raw[:i] + string(c) + raw[i+1:] }
+	sortTypoEdits(out)
+	return out
+}
+
+// typoEditor makes the edits of raw: best is the lowest cost of each.
+type typoEditor struct {
+	raw  string
+	best map[string]float64
+}
+
+// add is an edit at the key pos.
+func (e *typoEditor) add(romaji string, cost float64, pos int) {
+	if romaji == "" || romaji == e.raw {
+		return
+	}
+	if pos == 0 {
+		cost += typoFirstKey
+	}
+	if c, ok := e.best[romaji]; !ok || cost < c {
+		e.best[romaji] = cost
+	}
+}
+
+// replace is raw with the key c at i.
+func (e *typoEditor) replace(i int, c byte) string {
+	return e.raw[:i] + string(c) + e.raw[i+1:]
+}
+
+// substitute: a neighbor key for another.
+func (e *typoEditor) substitute() {
+	raw := e.raw
 	for i := 0; i < len(raw); i++ {
 		for _, n := range []byte(typoNeighbors[raw[i]]) {
 			cost := typoSubstitution
 			if isVowel(raw[i]) && isVowel(n) {
 				cost = typoVowelSubstitution
 			}
-			add(replace(i, n), cost, i)
+			e.add(e.replace(i, n), cost, i)
 		}
 	}
-	for i := 1; i < len(raw); i++ {
+}
+
+// longVowels: a long vowel spelled as it sounds, and the other way.
+func (e *typoEditor) longVowels() {
+	for i := 1; i < len(e.raw); i++ {
 		var alt byte
-		switch raw[i-1 : i+1] {
+		switch e.raw[i-1 : i+1] {
 		case "oo":
 			alt = 'u'
 		case "ou":
@@ -130,13 +162,23 @@ func typoEdits(raw string, rare bool) []typoEdit {
 		default:
 			continue
 		}
-		add(replace(i, alt), typoLongVowel, i)
+		e.add(e.replace(i, alt), typoLongVowel, i)
 	}
+}
+
+// transpose: two keys swapped.
+func (e *typoEditor) transpose() {
+	raw := e.raw
 	for i := 0; i+1 < len(raw); i++ {
 		if raw[i] != raw[i+1] {
-			add(raw[:i]+string(raw[i+1])+string(raw[i])+raw[i+2:], typoTransposition, i)
+			e.add(raw[:i]+string(raw[i+1])+string(raw[i])+raw[i+2:], typoTransposition, i)
 		}
 	}
+}
+
+// remove: a key too many.
+func (e *typoEditor) remove() {
+	raw := e.raw
 	for i := 0; i < len(raw); i++ {
 		// A doubled key ("kka" for "ka") is common, but "nn" is ん and
 		// a doubled consonant っ: the dictionaries decide.
@@ -154,8 +196,13 @@ func typoEdits(raw string, rare bool) []typoEdit {
 		case neighbor:
 			cost = typoTransposition
 		}
-		add(raw[:i]+raw[i+1:], cost, i)
+		e.add(raw[:i]+raw[i+1:], cost, i)
 	}
+}
+
+// insert: a key missed. rare: also those that are seldom missed.
+func (e *typoEditor) insert(rare bool) {
+	raw := e.raw
 	for i := 0; i <= len(raw); i++ {
 		for c := byte('a'); c <= 'z'; c++ {
 			frequent := strings.IndexByte("aiueonhy", c) >= 0
@@ -166,19 +213,13 @@ func typoEdits(raw string, rare bool) []typoEdit {
 			if frequent {
 				cost = typoInsertion
 			}
-			add(raw[:i]+string(c)+raw[i:], cost, i)
+			e.add(raw[:i]+string(c)+raw[i:], cost, i)
 		}
 		// A doubled consonant missed ("kata" for "katta").
 		if i < len(raw) && isLowerLetter(raw[i]) && !isVowel(raw[i]) && raw[i] != 'n' && (i == 0 || raw[i-1] != raw[i]) {
-			add(raw[:i]+string(raw[i])+raw[i:], typoInsertion, i)
+			e.add(raw[:i]+string(raw[i])+raw[i:], typoInsertion, i)
 		}
 	}
-	out := make([]typoEdit, 0, len(best))
-	for r, c := range best {
-		out = append(out, typoEdit{r, c})
-	}
-	sortTypoEdits(out)
-	return out
 }
 
 func sortTypoEdits(es []typoEdit) {
