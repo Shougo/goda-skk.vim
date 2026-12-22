@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Shougo/goda.vim/sdk/e2etest"
 )
 
 // The completion of goda-cmp.vim with the sources of goda-skk.vim
@@ -27,7 +29,7 @@ func drivePty(t *testing.T, envName, name string, steps [][]any) []byte {
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("python3 drives the pseudo terminal")
 	}
-	bin := editor(t, envName, name)
+	bin := e2etest.Editor(t, envName, name)
 	env := setupBinary(t, "./cmpbin")
 	// The Vim script of goda-cmp.vim and of its UI (cmpbin).
 	for v, mod := range map[string]string{
