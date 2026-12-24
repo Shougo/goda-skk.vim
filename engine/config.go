@@ -113,9 +113,10 @@ type Config struct {
 	TypoFile string
 	// AutoHenkanDelay converts a reading without okurigana as <Space>
 	// does when no key is typed for this many milliseconds (0: never).
-	// Only when it has candidates: no registration starts. <BS> and
-	// <C-h> go back to the reading, and any other key does what it does
-	// while converting (a letter confirms and is typed).
+	// Only when it has candidates: no registration starts. <BS>, <C-h>
+	// and <Tab> (for the completion of the reading) go back to the
+	// reading, and any other key does what it does while converting (a
+	// letter confirms and is typed).
 	AutoHenkanDelay int
 	// AutoHenkanLength is how many characters a reading needs for
 	// AutoHenkanDelay (default 1).

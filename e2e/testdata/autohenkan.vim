@@ -26,6 +26,9 @@ endfunction
 " Vim has waited long enough for the conversion.
 let s:steps = [
       \ ['', "i\<C-j>Kanji"],
+      \ ['▼漢字', "\<Tab>"],
+      \ ['▽かんじ', "i"],
+      \ ['▽かんじい', "\<BS>"],
       \ ['▼漢字', "\<BS>"],
       \ ['▽かんじ', "\<BS>ji"],
       \ ['▼漢字', ","],

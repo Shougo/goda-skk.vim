@@ -106,13 +106,13 @@ func handleKey(c *Context, key string) {
 	if answerCandidate(c, key) {
 		return
 	}
+	if backFromAutoHenkan(c, key) {
+		return
+	}
 	if key == "<tab>" && c.registering() {
 		// Mapped by Vim only while registering (Result.Registering): no
 		// key of the keymaps, which Vim maps all the time.
 		registerTab(c, key)
-		return
-	}
-	if backFromAutoHenkan(c, key) {
 		return
 	}
 	var km keymap

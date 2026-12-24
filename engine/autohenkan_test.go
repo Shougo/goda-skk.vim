@@ -211,3 +211,27 @@ func TestAutoHenkanCompletion(t *testing.T) {
 		t.Errorf("item selected: %q", got)
 	}
 }
+
+// <Tab> on a conversion of AutoHenkanDelay (Vim maps it meanwhile) goes
+// back to the reading, whose completion it would choose from.
+func TestAutoHenkanTab(t *testing.T) {
+	s := newSim(t, Config{AutoHenkanDelay: 300})
+	s.typ("Kanji")
+	if s.res.AutoHenkanShown {
+		t.Errorf("a reading: AutoHenkanShown")
+	}
+	s.pum = true
+	s.call("autoHenkan")
+	if got := s.preedit(); got != "▼漢字" || !s.res.AutoHenkanShown {
+		t.Fatalf("converted: %q, AutoHenkanShown %v", got, s.res.AutoHenkanShown)
+	}
+	s.typ("<Tab>")
+	if got := s.preedit(); got != "▽かんじ" || s.line != "▽かんじ" || s.res.AutoHenkanShown || s.res.AutoHenkan != 0 {
+		t.Errorf("<Tab>: %q, line %q, AutoHenkanShown %v, AutoHenkan %d", got, s.line, s.res.AutoHenkanShown, s.res.AutoHenkan)
+	}
+	// A conversion by <Space>: not mapped.
+	s.typ(" ")
+	if got := s.preedit(); got != "▼漢字" || s.res.AutoHenkanShown {
+		t.Errorf("<Space>: %q, AutoHenkanShown %v", got, s.res.AutoHenkanShown)
+	}
+}

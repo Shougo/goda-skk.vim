@@ -260,6 +260,10 @@ type Result struct {
 	// converted by it: Vim calls the function autoHenkan when no key
 	// comes for so many milliseconds (0: not).
 	AutoHenkan int `json:"autoHenkan"`
+	// AutoHenkanShown: a conversion of it is shown; Vim maps <Tab>
+	// meanwhile, which goes back to the reading (and its completion)
+	// rather than leaving the conversion as text.
+	AutoHenkanShown bool `json:"autoHenkanShown"`
 }
 
 // handle runs fn ("handleKey", "enable", "disable", "toggle",
@@ -361,6 +365,7 @@ func (p *Plugin) run(ctx context.Context, h sdk.Host, fn string, keys []string, 
 	if fn == "handleKey" && len(keys) > 0 && c.canAutoHenkan() {
 		res.AutoHenkan = c.cfg.AutoHenkanDelay
 	}
+	res.AutoHenkanShown = c.state.kind == stateHenkan && c.state.auto
 	return res, nil
 }
 

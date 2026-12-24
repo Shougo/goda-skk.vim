@@ -163,7 +163,10 @@ function! goda_skk#handle(func, keys = []) abort
   let s:pre_edit = r.preEdit
   call s:start_auto_henkan(get(r, 'autoHenkan', 0))
   let s:pre_edit_text = get(r, 'preEditText', '')
-  call s:register_tab(get(r, 'registering', v:false))
+  " <Tab> while registering, or on a conversion of AutoHenkanDelay (back
+  " to the reading, whose completion <Tab> would choose from).
+  call s:register_tab(get(r, 'registering', v:false)
+        \ || get(r, 'autoHenkanShown', v:false))
   if r.restore isnot v:null
     " After the text landed: where kakuteiUndo left from.
     let keys .= printf("\<Cmd>call goda_skk#_restore_point(%d, %d)\<CR>",
@@ -567,7 +570,7 @@ function! s:register_tab(on) abort
   let mode = get(s:, 'enabled_mode', 'i')
   if a:on && !get(s:, 'tab_mapped', v:false)
     let s:tab_saved = maparg('<Tab>', mode, 0, 1)
-    execute mode . "noremap <buffer> <nowait> <Tab> <Cmd>call goda_skk#handle('registerTab')<CR>"
+    execute mode . "noremap <buffer> <nowait> <Tab> <Cmd>call goda_skk#handle('handleKey', ['<lt>Tab>'])<CR>"
     let s:tab_mapped = v:true
   elseif !a:on && get(s:, 'tab_mapped', v:false)
     let s:tab_mapped = v:false

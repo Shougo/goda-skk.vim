@@ -386,7 +386,8 @@ func (s *state) feedIsKana() bool {
 }
 
 // backFromAutoHenkan goes back from a conversion of Config.AutoHenkanDelay
-// to its reading for the keys of deleteChar (<BS>, <C-h>): done is
+// to its reading for the keys of deleteChar (<BS>, <C-h>) and <Tab> (to
+// choose an item of the completion of the reading, which shows again): done is
 // whether it did, with nothing more to do with the key. Another key does
 // what it does while converting: a letter confirms and is typed, as after
 // <Space>.
@@ -396,7 +397,10 @@ func backFromAutoHenkan(c *Context, key string) (done bool) {
 		return false
 	}
 	s.auto = false
-	if _, mapped := c.keymaps["henkan"].keys[key]; mapped || c.keymaps["input"].keys[key] != "deleteChar" {
+	// <Tab>: Vim maps it only meanwhile (Result.AutoHenkan), for the
+	// completion of the reading.
+	back := key == "<tab>" || c.keymaps["input"].keys[key] == "deleteChar"
+	if _, mapped := c.keymaps["henkan"].keys[key]; mapped || !back {
 		return false
 	}
 	s.kind = stateInput

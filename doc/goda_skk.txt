@@ -589,7 +589,10 @@ AutoHenkanDelay		Convert a reading without okurigana as <Space> does
 			once it changed: <BS> again and "go" gives
 			▽にほご).  A reading whose romaji is left ("n" of
 			▽へんかn) is converted with it as kana, which <BS>
-			gives back.
+			gives back.  So does <Tab>, mapped meanwhile only:
+			the completion of the reading shows again, and
+			<Tab> chooses from it then (the conversion would
+			be left as text otherwise).
 			At half the delay, the servers of conversion
 			(the dictionaries that take the text before, and
 			those of Rerank) are asked for the reading in the
