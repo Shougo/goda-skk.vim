@@ -391,8 +391,13 @@ func TestTypoFixDeleted(t *testing.T) {
 		{"Syuuei <c-j><bs><bs>Syuusei <c-j>", true},
 		// Not all of it deleted.
 		{"Syuuei <c-j><bs>Syuusei <c-j>", false},
-		// Something typed after it.
-		{"Syuuei <c-j>a<bs><bs><bs>Syuusei <c-j>", false},
+		// A few characters typed after it, deleted with it.
+		{"Syuuei <c-j>a<bs><bs><bs>Syuusei <c-j>", true},
+		{"Syuuei <c-j>aiu<bs><bs><bs><bs><bs>Syuusei <c-j>", true},
+		// More than typoFixAfter.
+		{"Syuuei <c-j>aiue<bs><bs><bs><bs><bs><bs>Syuusei <c-j>", false},
+		// Typed again over a part deleted.
+		{"Syuuei <c-j><bs>a<bs><bs>Syuusei <c-j>", false},
 		// Deleted, but another word typed.
 		{"Syuuei <c-j><bs><bs>Kaisya <c-j>", false},
 	} {
@@ -408,6 +413,36 @@ func TestTypoFixDeleted(t *testing.T) {
 		s.typ("Syuuei ")
 		if got := s.p.c.state.candidates; !slices.Equal(got, []string{"秀英", "修正"}) {
 			t.Errorf("%q: %q", tc.keys, got)
+		}
+	}
+}
+
+// A conversion of AutoHenkanDelay given up learns the fix typed again too:
+// gone back to the reading by <BS> and edited, or confirmed by the letter
+// typed after it and deleted with it.
+func TestTypoFixAutoHenkan(t *testing.T) {
+	for _, tc := range []struct {
+		keys    []string // "" for the timer of AutoHenkanDelay
+		learned bool
+	}{
+		{[]string{"Syuuei", "", "<bs><bs><bs>sei", "", "."}, true},
+		{[]string{"Syuuei", "", "<bs><bs><bs>sei <c-j>"}, true},
+		{[]string{"Syuuei", "", "wo<bs><bs><bs>Syuusei", "", "."}, true},
+		{[]string{"Syuuei", "", ".<bs><bs><bs>Syuusei", "", "."}, true},
+		// Another word typed again.
+		{[]string{"Syuuei", "", "<bs><bs><bs><bs><bs>kaisya", "", "."}, false},
+	} {
+		s := newTypoSim(t, true)
+		s.p.cfg.AutoHenkanDelay = 300
+		for _, k := range tc.keys {
+			if k == "" {
+				s.call("autoHenkan")
+			} else {
+				s.typ(k)
+			}
+		}
+		if _, ok := s.p.c.lib.typoFixes.find("しゅうえい"); ok != tc.learned {
+			t.Errorf("%q: learned %v, line %q", tc.keys, ok, s.line)
 		}
 	}
 }

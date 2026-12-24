@@ -403,6 +403,9 @@ func backFromAutoHenkan(c *Context, key string) (done bool) {
 	if _, mapped := c.keymaps["henkan"].keys[key]; mapped || !back {
 		return false
 	}
+	// Given up, as by "x": a reading typed again a key or two off learns
+	// the fix (Config.TypoFile).
+	c.giveUpTypoAttempt()
 	s.kind = stateInput
 	s.candidates, s.readings, s.index, s.word, s.trace = nil, nil, 0, "", nil
 	s.henkanFeed, s.feed = s.autoReading, s.autoFeed

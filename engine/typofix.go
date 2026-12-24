@@ -186,10 +186,17 @@ type typoAttempt struct {
 	reading, raw string
 	givenUp      bool
 	// confirmed is the text confirmed of the conversion, while only
-	// backspaces were written after it; deleted is how many.
-	confirmed string
-	deleted   int
+	// backspaces and a few characters (typoFixAfter) were written after
+	// it; deleted is how many of its characters the backspaces deleted,
+	// after is how many of those after it are left.
+	confirmed      string
+	deleted, after int
 }
+
+// typoFixAfter is how many characters typed after a conversion confirmed
+// (a particle, "、") may be deleted with it: the letter that typed them
+// confirmed it (Config.AutoHenkanDelay).
+const typoFixAfter = 3
 
 // typoRetry is a fix being typed: the reading typed first and the reading
 // typed again.
@@ -231,19 +238,29 @@ func (c *Context) giveUpTypoAttempt() {
 // backspaces right after, the conversion is given up as with <C-g>.
 func (c *Context) confirmTypoAttempt(text string) {
 	if c.typoLast != nil && c.state.word == c.typoLast.reading {
-		c.typoLast.confirmed, c.typoLast.deleted = text, 0
+		c.typoLast.confirmed, c.typoLast.deleted, c.typoLast.after = text, 0, 0
 	}
 }
 
 // typoWritten is told that s was written to the buffer: a backspace after
-// the text of the conversion confirmed counts, anything else ends it.
+// the text of the conversion confirmed counts, after deleting what was
+// typed after it (typoFixAfter characters at most; more ends it).
 func (c *Context) typoWritten(s string) {
 	a := c.typoLast
 	if a == nil || a.confirmed == "" || s == "" {
 		return
 	}
 	if s != "\b" {
-		a.confirmed = ""
+		if a.deleted > 0 {
+			// Typed again over a part deleted.
+			a.confirmed = ""
+		} else if a.after += graphemes(s); a.after > typoFixAfter {
+			a.confirmed = ""
+		}
+		return
+	}
+	if a.after > 0 {
+		a.after--
 		return
 	}
 	if a.deleted++; a.deleted >= graphemes(a.confirmed) {

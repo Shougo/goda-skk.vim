@@ -561,7 +561,10 @@ TypoFile		With TypoCorrection, a file of JSON Lines that keeps
 			the typos fixed by typing again (default:
 			UserDictionary with ".typo"; "-" for none).  A
 			conversion given up (<C-g>, back to the reading with
-			"x", or confirmed and deleted at once with <BS>),
+			"x", or <BS> on one of AutoHenkanDelay, or confirmed
+			and deleted at once with <BS>, with up to 3
+			characters typed after it: "wo" confirms 秀英 and
+			types を),
 			then a reading a key or two off converted
 			and confirmed, learns the word confirmed for the
 			reading typed first: "issunn" (一寸) given up, then
