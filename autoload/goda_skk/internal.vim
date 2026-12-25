@@ -20,8 +20,10 @@ function! goda_skk#internal#save(mode) abort
   let bufnr = bufnr('%')
   let saved = get(s:maps, bufnr, {})
   if !has_key(saved, a:mode)
-    " maplist() gives what mapset() takes, in Vim and Neovim.
-    let saved[a:mode] = filter(maplist(), {_, m -> m.buffer && m.mode ==# a:mode})
+    " maplist() gives what mapset() takes, in Vim and Neovim. "!": a mapping
+    " of insert mode and the command line both.
+    let saved[a:mode] = filter(maplist(), {_, m -> m.buffer
+          \ && (m.mode ==# a:mode || m.mode ==# '!' && a:mode =~# '[ic]')})
   endif
   let s:maps[bufnr] = saved
   if a:mode !=# 'i' || has_key(s:options, bufnr)

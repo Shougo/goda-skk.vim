@@ -302,6 +302,13 @@ function! s:run() abort
   call setline(1, 'ab cd')
   call feedkeys("0i\<C-j>O\<C-r>=1\<CR>a\<Esc>", 'xt')
   call s:check('insert stale expression', getline(1), 'お1あab cd')
+  " The start of the line: nothing is before the cursor there, not the
+  " whole line, whose end may be the pre-edit.
+  %delete _
+  call feedkeys("ix\<CR>\<C-j>Kan\<Home>o\<C-j>\<Esc>", 'xt')
+  call s:check('start of the line', getline(1, '$'), ['x', 'おかn'])
+  %delete _
+
   " Back from <C-o>: the pre-edit left where the cursor was starts over.
   call setline(1, 'abcd')
   call feedkeys("0lli\<C-j>Kan\<C-o>l\<Cmd>let s:st = [getline(1), g:goda_skk#state.phase]\<CR>\<Esc>", 'xt')
@@ -378,8 +385,19 @@ function! s:run() abort
 
   " The buffer mappings come back.
   inoremap <buffer> a A
+  noremap! <buffer> b B
   call s:check('buffer map', s:type("\<C-j>ala"), ['あA'])
   iunmap <buffer> a
+  " One of insert mode and the command line both.
+  call s:check('buffer map!', [s:type('b'), maparg('b', 'c')], [['B'], 'B'])
+  unmap! <buffer> b
+
+  " The buffers of the popups do not stay.
+  if has('nvim')
+    let bufs = len(nvim_list_bufs())
+    call s:type("\<C-j>Kanji     s")
+    call s:check('popup buffers', len(nvim_list_bufs()), bufs)
+  endif
 endfunction
 
 " The lines of the terminal {buf} when one matches {pat}, 5 seconds at

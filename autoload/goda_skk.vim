@@ -71,12 +71,12 @@ endfunction
 function! s:status() abort
   let mode = s:vim_mode()
   if mode ==# 'c'
-    let prev = getcmdline()[: getcmdpos() - 2]
+    let prev = strpart(getcmdline(), 0, getcmdpos() - 1)
   elseif mode ==# 't'
     " What the job shows is not what is typed.
     let prev = ''
   else
-    let prev = getline('.')[: col('.') - 2]
+    let prev = strpart(getline('.'), 0, col('.') - 1)
   endif
   let [visible, selected, confirm, cancel] = [v:false, -1, v:false, v:false]
   if s:completion('visible', v:false)

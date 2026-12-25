@@ -58,6 +58,7 @@ endfunction
 " they do not (as in the state popup).
 function! s:nvim_open(lines, place) abort
   let buf = nvim_create_buf(v:false, v:true)
+  call setbufvar(buf, '&bufhidden', 'wipe')
   call nvim_buf_set_lines(buf, 0, -1, v:true, a:lines)
   let opts = extend(extend(#{style: 'minimal', border: 'none', focusable: v:false},
         \ a:place), s:opts)
