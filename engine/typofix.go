@@ -4,10 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
-	"errors"
-	"io/fs"
+	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -39,7 +37,7 @@ type typoFixes struct {
 	mu      sync.Mutex
 	entries map[string]typoFix
 	modTime time.Time
-	loaded  bool
+	unread  bool // the file is there, and could not be read
 }
 
 // typoFix is a line of the file: Word of the reading Fix, for the reading
@@ -51,26 +49,27 @@ type typoFix struct {
 	Count int    `json:"count"`
 }
 
-func newTypoFixes(path string) *typoFixes { return &typoFixes{path: path} }
+func newTypoFixes(path string) *typoFixes {
+	return &typoFixes{path: path, entries: map[string]typoFix{}}
+}
 
 // load reads the file again when it changed (another Vim).
 func (f *typoFixes) load() {
 	path := expandHome(f.path)
-	fi, err := os.Stat(path)
+	fi, unread, err := statFile(path)
+	f.unread = unread
 	if err != nil {
-		if !errors.Is(err, fs.ErrNotExist) {
+		if unread {
 			f.report(err)
-		}
-		if !f.loaded {
-			f.entries, f.loaded = map[string]typoFix{}, true
 		}
 		return
 	}
-	if f.loaded && fi.ModTime().Equal(f.modTime) {
+	if fi.ModTime().Equal(f.modTime) {
 		return
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
+		f.unread = true
 		f.report(err)
 		return
 	}
@@ -83,11 +82,15 @@ func (f *typoFixes) load() {
 		}
 		entries[e.Typed] = e
 	}
-	f.entries, f.modTime, f.loaded = entries, fi.ModTime(), true
+	f.entries, f.modTime = entries, fi.ModTime()
 }
 
 func (f *typoFixes) save() {
 	path := expandHome(f.path)
+	if f.unread {
+		f.report(fmt.Errorf("%s: %w", path, errUnread))
+		return
+	}
 	keys := slices.Sorted(func(yield func(string) bool) {
 		for k := range f.entries {
 			if !yield(k) {
@@ -105,16 +108,7 @@ func (f *typoFixes) save() {
 		buf.Write(b)
 		buf.WriteByte('\n')
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		f.report(err)
-		return
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, buf.Bytes(), 0o600); err != nil {
-		f.report(err)
-		return
-	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := writeFile(path, buf.Bytes()); err != nil {
 		f.report(err)
 		return
 	}

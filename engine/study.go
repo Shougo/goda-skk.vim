@@ -5,8 +5,7 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
-	"errors"
-	"io/fs"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -37,7 +36,7 @@ type candidateStudy struct {
 	// counts are those of events, by reading.
 	counts  map[learnKey]*studyCounts
 	modTime time.Time
-	loaded  bool
+	unread  bool // the file is there, and could not be read
 }
 
 // studyEvent is a candidate confirmed, a line of the file.
@@ -74,7 +73,7 @@ const (
 )
 
 func newCandidateStudy(path string) *candidateStudy {
-	return &candidateStudy{path: path}
+	return &candidateStudy{path: path, counts: map[learnKey]*studyCounts{}}
 }
 
 func (s *candidateStudy) report(err error) {
@@ -133,27 +132,23 @@ func (s *candidateStudy) recount() {
 // one (path ""), it is kept in memory.
 func (s *candidateStudy) load() {
 	if s.path == "" {
-		if !s.loaded {
-			s.counts, s.loaded = map[learnKey]*studyCounts{}, true
-		}
 		return
 	}
 	path := expandHome(s.path)
-	fi, err := os.Stat(path)
+	fi, unread, err := statFile(path)
+	s.unread = unread
 	if err != nil {
-		if !errors.Is(err, fs.ErrNotExist) {
+		if unread {
 			s.report(err)
-		}
-		if !s.loaded {
-			s.counts, s.loaded = map[learnKey]*studyCounts{}, true
 		}
 		return
 	}
-	if s.loaded && fi.ModTime().Equal(s.modTime) {
+	if fi.ModTime().Equal(s.modTime) {
 		return
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
+		s.unread = true
 		s.report(err)
 		return
 	}
@@ -165,7 +160,7 @@ func (s *candidateStudy) load() {
 			s.events = append(s.events, e)
 		}
 	}
-	s.modTime, s.loaded = fi.ModTime(), true
+	s.modTime = fi.ModTime()
 	if len(s.events) > 2*maxStudy {
 		s.events = slices.Clone(s.events[len(s.events)-maxStudy:])
 		s.write(s.events, false)
@@ -189,11 +184,15 @@ func (s *candidateStudy) write(events []studyEvent, appended bool) {
 		buf.WriteByte('\n')
 	}
 	path := expandHome(s.path)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		s.report(err)
+	if s.unread {
+		s.report(fmt.Errorf("%s: %w", path, errUnread))
 		return
 	}
 	if appended {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			s.report(err)
+			return
+		}
 		f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 		if err != nil {
 			s.report(err)
@@ -207,16 +206,9 @@ func (s *candidateStudy) write(events []studyEvent, appended bool) {
 			s.report(err)
 			return
 		}
-	} else {
-		tmp := path + ".tmp"
-		if err := os.WriteFile(tmp, buf.Bytes(), 0o600); err != nil {
-			s.report(err)
-			return
-		}
-		if err := os.Rename(tmp, path); err != nil {
-			s.report(err)
-			return
-		}
+	} else if err := writeFile(path, buf.Bytes()); err != nil {
+		s.report(err)
+		return
 	}
 	// What it wrote itself is not read again.
 	if fi, err := os.Stat(path); err == nil {

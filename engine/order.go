@@ -4,10 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
-	"errors"
-	"io/fs"
+	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -24,7 +22,7 @@ type candidateOrder struct {
 	mu      sync.Mutex
 	entries map[orderKey][]orderEntry
 	modTime time.Time
-	loaded  bool
+	unread  bool // the file is there, and could not be read
 }
 
 type orderKey struct {
@@ -55,27 +53,26 @@ const (
 )
 
 func newCandidateOrder(path string) *candidateOrder {
-	return &candidateOrder{path: path}
+	return &candidateOrder{path: path, entries: map[orderKey][]orderEntry{}}
 }
 
 // load reads the file again when it changed (another Vim).
 func (o *candidateOrder) load() {
 	path := expandHome(o.path)
-	fi, err := os.Stat(path)
+	fi, unread, err := statFile(path)
+	o.unread = unread
 	if err != nil {
-		if !errors.Is(err, fs.ErrNotExist) {
+		if unread {
 			o.report(err)
-		}
-		if !o.loaded {
-			o.entries, o.loaded = map[orderKey][]orderEntry{}, true
 		}
 		return
 	}
-	if o.loaded && fi.ModTime().Equal(o.modTime) {
+	if fi.ModTime().Equal(o.modTime) {
 		return
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
+		o.unread = true
 		o.report(err)
 		return
 	}
@@ -90,11 +87,15 @@ func (o *candidateOrder) load() {
 		k := orderKey{e.Type, e.Reading}
 		entries[k] = append(entries[k], e)
 	}
-	o.entries, o.modTime, o.loaded = entries, fi.ModTime(), true
+	o.entries, o.modTime = entries, fi.ModTime()
 }
 
 func (o *candidateOrder) save() {
 	path := expandHome(o.path)
+	if o.unread {
+		o.report(fmt.Errorf("%s: %w", path, errUnread))
+		return
+	}
 	var buf bytes.Buffer
 	keys := make([]orderKey, 0, len(o.entries))
 	for k := range o.entries {
@@ -117,16 +118,7 @@ func (o *candidateOrder) save() {
 			buf.WriteByte('\n')
 		}
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		o.report(err)
-		return
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, buf.Bytes(), 0o600); err != nil {
-		o.report(err)
-		return
-	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := writeFile(path, buf.Bytes()); err != nil {
 		o.report(err)
 		return
 	}

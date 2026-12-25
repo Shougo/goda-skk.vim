@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -24,6 +24,7 @@ type UserDictionary struct {
 	mu      sync.Mutex
 	j       *jisyo
 	modTime time.Time
+	unread  bool // the file is there, and could not be read
 	logf    func(format string, args ...any)
 	// ari and nasi order the readings of each section.
 	ari, nasi *readingOrder
@@ -118,12 +119,14 @@ func (u *UserDictionary) reload() {
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	st, err := os.Stat(u.path)
+	st, unread, err := statFile(u.path)
+	u.unread = unread
 	if err != nil || st.ModTime().Equal(u.modTime) {
 		return
 	}
 	b, err := os.ReadFile(u.path)
 	if err != nil {
+		u.unread = true
 		return
 	}
 	u.setJisyo(parseJisyo(string(b), true))
@@ -263,23 +266,18 @@ func (u *UserDictionary) save() {
 	if u.path == "" {
 		return
 	}
+	if u.unread {
+		u.log(fmt.Errorf("%s: %w", u.path, errUnread))
+		return
+	}
 	var b bytes.Buffer
 	b.Grow(u.size)
 	b.WriteString(okuriAriMarker + "\n")
 	writeEntries(&b, u.j.okuriAri, u.ari)
 	b.WriteString(okuriNasiMarker + "\n")
 	writeEntries(&b, u.j.okuriNasi, u.nasi)
-	if err := os.MkdirAll(filepath.Dir(u.path), 0o755); err != nil {
-		u.log(err)
-		return
-	}
-	tmp := u.path + ".tmp"
 	u.size = b.Len() + b.Len()/16
-	if err := os.WriteFile(tmp, b.Bytes(), 0o600); err != nil {
-		u.log(err)
-		return
-	}
-	if err := os.Rename(tmp, u.path); err != nil {
+	if err := writeFile(u.path, b.Bytes()); err != nil {
 		u.log(err)
 		return
 	}
