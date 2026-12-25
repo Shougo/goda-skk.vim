@@ -146,7 +146,11 @@ func typeKana(c *Context, key string) {
 		if s.table.hasPrefix(s.feed + withShift) {
 			char = withShift
 		} else {
-			// An upper-case letter starts a reading (or the okurigana).
+			// An upper-case letter starts a reading (or the okurigana),
+			// after a kana that it does not go on with ("kanKa": かん▽か).
+			if s.mode == modeDirect && !s.table.hasPrefix(s.feed+lower) {
+				kakuteiFeed(c)
+			}
 			henkanPoint(c)
 			kanaInput(c, lower)
 			return
@@ -223,7 +227,7 @@ func deleteChar(c *Context, _ string) {
 	}
 	switch {
 	case s.feed != "":
-		s.feed = s.feed[:len(s.feed)-1]
+		s.feed = dropLastKey(s.feed)
 	case s.mode == modeOkuriAri:
 		if s.okuriFeed != "" {
 			s.okuriFeed = dropLastRune(s.okuriFeed)
@@ -239,6 +243,16 @@ func deleteChar(c *Context, _ string) {
 	default:
 		c.kakutei("\b")
 	}
+}
+
+// dropLastKey is feed without its last key: a character, or a letter with
+// Shift ("<s-a>").
+func dropLastKey(feed string) string {
+	const shifted = len("<s-a>")
+	if n := len(feed) - shifted; n >= 0 && strings.HasPrefix(feed[n:], "<s-") && feed[len(feed)-1] == '>' {
+		return feed[:n]
+	}
+	return dropLastRune(feed)
 }
 
 func dropLastRune(s string) string {
@@ -793,7 +807,7 @@ func answerCandidate(c *Context, key string) bool {
 	ref := candidateRef{s.mode.henkanType(), s.candidateReading(i), s.candidates[i]}
 	if fn == "purgeCandidate" {
 		if purge(c, ref) {
-			c.state.reset(c.table, true, false)
+			c.resetState(true, false)
 		}
 		return true
 	}
@@ -839,7 +853,7 @@ func purgeCandidate(c *Context, _ string) {
 		return
 	}
 	if ref, ok := chosenCandidate(c); ok && purge(c, ref) {
-		c.state.reset(c.table, true, false)
+		c.resetState(true, false)
 	}
 }
 
@@ -932,7 +946,7 @@ func toKana(c *Context, conv converter, mode string) {
 		}
 	}
 	c.kakuteiWithUndoPoint(result)
-	s.reset(c.table, true, false)
+	c.resetState(true, false)
 }
 
 // zenkaku types full-width ASCII.

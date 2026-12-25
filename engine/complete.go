@@ -416,9 +416,10 @@ func (p *Plugin) CompleteDone(ctx context.Context, h sdk.Host, typ HenkanType, w
 				st.henkanFeed = word[:len(word)-size]
 			}
 			c.recordKakutei(inserted, st)
-			// Keys typed on since wrote after it.
-			if p.startedOver && c.undo.typedOn != nil {
-				c.undo.pending.tail = c.undo.typedOn.String()
+			// Keys typed on since wrote after it (no record in a
+			// registration they started).
+			if r := c.undo.pending; r != nil && p.startedOver && c.undo.typedOn != nil {
+				r.tail = c.undo.typedOn.String()
 			}
 		}
 	}

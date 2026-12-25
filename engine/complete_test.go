@@ -388,3 +388,23 @@ func TestCompleteMixedLearnedLongOkuriAfterTyped(t *testing.T) {
 		t.Errorf("mixed: %v, want %v", got, want)
 	}
 }
+
+// The completion accepted by typing on tells it was done late, when the
+// keys typed on already started a registration.
+func TestCompleteDoneRegistering(t *testing.T) {
+	s := newSim(t, Config{})
+	s.inline = true
+	s.pum, s.selected = true, 0
+	s.typ("Kan")
+	s.line = "漢字"
+	s.typ("k")
+	s.pum = false
+	s.typ("Nai ")
+	if s.line != "漢字▼[登録:ない]" {
+		t.Fatalf("line %q", s.line)
+	}
+	s.p.CompleteDone(t.Context(), s, OkuriNasi, "かんじ", "漢字", "漢字")
+	if got := s.preedit(); got != "▼[登録:ない]" {
+		t.Errorf("pre-edit %q", got)
+	}
+}

@@ -297,6 +297,10 @@ func TestUpperCase(t *testing.T) {
 	for _, tc := range []struct{ keys, want string }{
 		{"HogeP", "▽ほげ*p"},
 		{"sAsS", "▽さっ*s"},
+		{"nA", "▽な"},
+		{"kK", "▽っk"},
+		{"nK", "▽k"},
+		{"kanKa", "▽か"},
 	} {
 		s := newSim(t, Config{})
 		s.typ(tc.keys)
@@ -304,7 +308,12 @@ func TestUpperCase(t *testing.T) {
 			t.Errorf("%q: %q, want %q", tc.keys, got, tc.want)
 		}
 	}
-	s := newSim(t, Config{LowercaseMap: map[string]string{"+": "a"}})
+	s := newSim(t, Config{})
+	s.typ("kanKa")
+	if s.line != "かん▽か" {
+		t.Errorf("a kana before a reading: %q", s.line)
+	}
+	s = newSim(t, Config{LowercaseMap: map[string]string{"+": "a"}})
 	s.typ("+")
 	if got := s.preedit(); got != "▽あ" {
 		t.Errorf("lowercaseMap: %q", got)
@@ -321,6 +330,15 @@ func TestDeleteChar(t *testing.T) {
 		if got := s.preedit(); got != want {
 			t.Fatalf("%q, want %q", got, want)
 		}
+	}
+	// A key of the feed, whatever it is.
+	k := newSim(t, Config{KanaTable: RomTable.With(Rule{From: "zA；x", Kana: "あ"})})
+	for _, keys := range []string{"zA<bs>", "zA；<bs><bs>"} {
+		k.typ(keys)
+		if got := k.p.c.state.feed; got != "z" {
+			t.Errorf("%s: feed %q", keys, got)
+		}
+		k.typ("<bs>")
 	}
 	// In direct input, a backspace for the buffer.
 	s.typ("a<bs>")
@@ -488,6 +506,15 @@ func TestModes(t *testing.T) {
 	s.typ("<c-j>")
 	if s.line != "ファイル" || s.res.Mode != ModeHira {
 		t.Errorf("abbrev confirmed: %q (%s)", s.line, s.res.Mode)
+	}
+	// Left another way: in katakana, or its candidate purged.
+	s.confirm = 1
+	for _, keys := range []string{"/file<c-q>", "/file X"} {
+		s.typ(keys)
+		if s.res.Mode != ModeHira {
+			t.Errorf("abbrev left by %s: %s", keys, s.res.Mode)
+		}
+		s.typ("<c-j>")
 	}
 	// Okurigana follow the mode.
 	s.line = ""
