@@ -447,7 +447,8 @@ StudyFile		Learn which candidate is confirmed after which
 			order learned alone puts first the candidate
 			confirmed last, whatever the text: 治める after 国
 			undoes 納める after 税; with it, 税を おさめる
-			converts to 納める again.  In JSON Lines, a line
+			converts to 納める again.  |goda-skk-blend| adds it
+			to the scores of a server.  In JSON Lines, a line
 			appended for each candidate confirmed ("" or "-"
 			for none, the default).  The candidates pinned
 			still come first.
@@ -598,12 +599,13 @@ AutoHenkanDelay		Convert a reading without okurigana as <Space> does
 			be left as text otherwise).
 			At half the delay, the servers of conversion
 			(the dictionaries that take the text before, and
-			those of Rerank) are asked for the reading in the
-			background, so that the conversion does not wait
-			for them; <Space> typed after that takes what they
-			gave too.  A key typed meanwhile cancels it.  A
-			server under Fallback is asked even when the
-			dictionaries before it have the reading. >go
+			those of Rerank and Blend) are asked for the
+			reading in the background, so that the conversion
+			does not wait for them; <Space> typed after that
+			takes what they gave too.  A key typed meanwhile
+			cancels it.  A server under Fallback is asked even
+			when the dictionaries before it have the
+			reading. >go
 	AutoHenkanDelay:  800,
 	AutoHenkanLength: 3,
 <
@@ -1006,6 +1008,42 @@ engine.Rerank({dictionary}, {margin})                        *goda-skk-rerank*
 			Candidates: 10}))),
 	},
 <
+engine.Blend({dictionary}, {weight})                          *goda-skk-blend*
+		{dictionary}, that of |goda-skk-rerank|, that orders the
+		candidates of the dictionaries before it by a sum of scores
+		of each, and gives none of its own:
+			what {dictionary} says: its score, and the place in
+			its order, times {weight}
+			the order learned: a word of the user dictionary has
+			more than one never confirmed, the latest the most
+			StudyFile, if set: the text before those confirmed
+			the order of the dictionaries
+		Where Rerank takes either the order learned or the first of
+		{dictionary}, by a margin, a word learned wins here over a
+		better one never confirmed, and {dictionary} and StudyFile
+		choose together among those learned.  Use it in place of
+		Rerank, with StudyFile.  When {dictionary} ranks none (its
+		server is down), the order is that without it.  Several
+		Blend dictionaries each add their scores.
+		A {weight} of 1 suits most.  The first candidates right, by
+		sweet-server with zenz-v3.1-small and the context
+		statistics, with SKK-JISYO.L, OkuriAri and StudyFile, for
+		the homophones of ja-homophone-bench (wikipedia.jsonl, 1511
+		words) and the words of novels typed in order ("こころ",
+		23206; "人間失格", 9450; "坊っちゃん", 13727; the first
+		half of "三四郎", 10738):
+			(neither)		61.3% 89.7% 87.7% 87.5% 90.3%
+			Rerank, margin 3	74.5% 90.8% 89.4% 88.1% 91.5%
+			Blend, weight 0.5	77.6% 91.2% 90.1% 88.7% 92.1%
+			Blend, weight 1		84.1% 91.2% 90.3% 88.4% 92.0%
+			Blend, weight 2		87.3% 90.4% 89.8% 86.9% 91.6%
+		(the weights inside were chosen on all but the last).  >go
+	StudyFile: "~/.skk-study",
+	Dictionaries: []engine.Dictionary{
+		engine.NewJisyo("~/.skk/SKK-JISYO.L", ""),
+		engine.Blend(sweet.New(sweet.Params{OkuriAri: true}), 1),
+	},
+<
 engine.NoWait({dictionary})                                  *goda-skk-nowait*
 		{dictionary} skipped while it is still being read, rather
 		than waited for.  The dictionary files are read in the
@@ -1086,9 +1124,9 @@ without okurigana). >go
 	word, okuri, before string) ([]string, bool, error)
 <
 A dictionary that also has this method is an engine.RankDictionary: wrapped
-with |goda-skk-rerank|, it is called instead of the others, and gives the
-candidates it ranks, in order, each with its score, higher for a more
-likely one (math.NaN(): unknown). >go
+with |goda-skk-rerank| or |goda-skk-blend|, it is called instead of the
+others, and gives the candidates it ranks, in order, each with its score,
+higher for a more likely one (math.NaN(): unknown). >go
 	LookupRank(ctx context.Context, typ engine.HenkanType,
 	word, okuri, before string) ([]engine.Ranked, error)
 	// engine.Ranked: struct{ Candidate string; Score float64 }

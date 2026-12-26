@@ -241,36 +241,57 @@ func (s *candidateStudy) record(before string, typ HenkanType, reading, word str
 // that order. The text is asked for only when the reading has learned
 // some.
 func (s *candidateStudy) apply(before func() string, typ HenkanType, reading string, cands []string) []string {
-	if s == nil || len(cands) < 2 || before == nil {
+	if len(cands) < 2 {
 		return cands
+	}
+	scores := s.scores(before, typ, reading, cands)
+	if scores == nil {
+		return cands
+	}
+	for i := range scores {
+		scores[i] -= studyRank * float64(i)
+	}
+	return sortByScore(cands, scores)
+}
+
+// scores are the log probabilities of the words of cands after the text
+// before, by what was confirmed for the reading (nil: nothing was).
+func (s *candidateStudy) scores(before func() string, typ HenkanType, reading string, cands []string) []float64 {
+	if s == nil || before == nil {
+		return nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.load()
 	c := s.counts[learnKey{typ, reading}]
 	if c == nil {
-		return cands
+		return nil
 	}
 	features := studyFeatures(before())
 	v := float64(len(c.seen) + 1)
 	n := float64(len(cands))
-	type scored struct {
-		cand  string
-		score float64
-	}
-	out := make([]scored, len(cands))
+	out := make([]float64, len(cands))
 	for i, cand := range cands {
 		w := candidateWord(cand)
-		score := math.Log((c.words[w]+studyAlpha)/(c.total+studyAlpha*n)) - studyRank*float64(i)
+		out[i] = math.Log((c.words[w] + studyAlpha) / (c.total + studyAlpha*n))
 		for _, f := range features {
-			score += math.Log((c.features[[2]string{w, f}] + studyAlpha) / (c.words[w] + studyAlpha*v))
+			out[i] += math.Log((c.features[[2]string{w, f}] + studyAlpha) / (c.words[w] + studyAlpha*v))
 		}
-		out[i] = scored{cand, score}
 	}
-	slices.SortStableFunc(out, func(a, b scored) int { return cmp.Compare(b.score, a.score) })
-	res := make([]string, len(out))
-	for i, x := range out {
-		res[i] = x.cand
+	return out
+}
+
+// sortByScore is cands ordered by their scores, the highest first, those of
+// the same score in their order.
+func sortByScore(cands []string, scores []float64) []string {
+	order := make([]int, len(cands))
+	for i := range order {
+		order[i] = i
 	}
-	return res
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(scores[b], scores[a]) })
+	out := make([]string, len(cands))
+	for i, j := range order {
+		out[i] = cands[j]
+	}
+	return out
 }

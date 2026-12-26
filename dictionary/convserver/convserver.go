@@ -209,7 +209,7 @@ func (d *Dictionary) LookupSure(ctx context.Context, typ engine.HenkanType, word
 }
 
 // LookupRank is LookupSure with the scores of the candidates (NaN where
-// the server gives none), for engine.Rerank.
+// the server gives none), for engine.Rerank and engine.Blend.
 func (d *Dictionary) LookupRank(ctx context.Context, typ engine.HenkanType, word, okuri, before string) ([]engine.Ranked, error) {
 	var cs []scored
 	var err error

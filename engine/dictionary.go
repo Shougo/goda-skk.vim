@@ -63,7 +63,7 @@ type SureDictionary interface {
 
 // RankDictionary is a dictionary that ranks the candidates of a reading by
 // the text before it, with a score for each (dictionary/karukan: the log
-// probability of the model): wrapped with Rerank, LookupRank is called
+// probability of the model): wrapped with Rerank or Blend, LookupRank is called
 // instead of the other lookups (okuri as for SureDictionary).
 type RankDictionary interface {
 	Dictionary
@@ -143,6 +143,24 @@ func Rerank(d Dictionary, margin float64) Dictionary {
 	return o
 }
 
+// Blend returns d that orders the candidates of the dictionaries before it,
+// and gives none of its own, as Rerank does, but by a sum of scores of each:
+// what d says (its score and its place in the order of d) times weight (1
+// suits most), the order learned, the text before those confirmed
+// (Config.StudyFile) and the order of the dictionaries (blend.go). Where
+// Rerank takes either the order learned or the first of d, a word learned
+// wins here over a better one never confirmed, and d and StudyFile choose
+// together among those learned. Each Blend dictionary adds its own scores.
+// When none ranks a candidate (the server is down), the order is that
+// without them.
+func Blend(d Dictionary, weight float64) Dictionary {
+	o := wrap(d)
+	o.rerank = true
+	o.blend = true
+	o.weight = weight
+	return o
+}
+
 // NoWait returns d skipped while it is still being read, rather than
 // waited for: a large dictionary file (engine.NewJisyo) read when the plugin
 // starts gives no candidates to a conversion or a completion before it is
@@ -168,11 +186,11 @@ func skipped(d Dictionary, opt option) bool {
 }
 
 // option is a dictionary with the options of NoLearn, Fallback, Prefer,
-// Rerank (and its margin) and NoWait.
+// Rerank (and its margin), Blend (a rerank too, and its weight) and NoWait.
 type option struct {
 	Dictionary
-	noLearn, fallback, prefer, rerank, noWait bool
-	margin                                    float64
+	noLearn, fallback, prefer, rerank, blend, noWait bool
+	margin, weight                                   float64
 }
 
 // wrap returns d with its options, NoLearn(Fallback(d)) being one option.
@@ -344,7 +362,7 @@ func (l *library) lookupWith(ctx context.Context, typ HenkanType, word, okuri st
 	fellBack := false
 	for i, d := range l.all() {
 		if i == 1 && l.user != nil {
-			q.learnedFirst = len(f.out) > 0
+			q.learned = len(f.out)
 		}
 		d, opt := unwrap(d)
 		if (opt.fallback && len(f.out) > 0) || skipped(d, opt) {
@@ -360,17 +378,15 @@ func (l *library) lookupWith(ctx context.Context, typ HenkanType, word, okuri st
 		q.lookupIn(ctx, &f, &x, dictionaryName(i, d), d, opt, pattern)
 	}
 	q.lookupInflected(ctx, &f, &x)
+	blended := false
 	if !blocksOnly && pattern == word {
-		for _, i := range rankers {
-			d, opt := unwrap(l.all()[i])
-			q.index = i
-			q.rerank(ctx, &f, &x, dictionaryName(i, d), d, opt)
-		}
+		blended = q.order(ctx, &f, &x, rankers)
 	}
 	q.putPreferredFirst(&f, &x)
 	// Learned after the words before, whatever the dictionaries, the order
-	// learned and Prefer say: but not the completions.
-	if !blocksOnly {
+	// learned and Prefer say: but not the completions, nor again after
+	// Blend, whose sum has it.
+	if !blocksOnly && !blended {
 		f.out = l.study.apply(x.beforeText, typ, word, f.out)
 	}
 	// Pinned and demoted, whatever all those say.
@@ -395,10 +411,10 @@ type lookupQuery struct {
 	index int
 	// preferred: the first word of a Prefer dictionary, with the text.
 	preferred string
-	// learnedFirst: the first candidate is the user dictionary's, learned:
-	// Prefer does not take its place (a homophone chosen by the text before
-	// was wrong where it did).
-	learnedFirst bool
+	// learned: how many of the first candidates are the user dictionary's.
+	// Prefer does not take the place of the first of them (a homophone
+	// chosen by the text before was wrong where it did).
+	learned int
 	// sure: the dictionary looked up is sure of its first candidate for
 	// word.
 	sure bool
@@ -558,13 +574,51 @@ func (q *lookupQuery) finishTrace(f *lookupFound, x *lookupScratch) {
 	q.l.trace = f.trace
 }
 
-// rerank orders the candidates found by the dictionary d (name), wrapped
-// with Rerank (see there).
-func (q *lookupQuery) rerank(ctx context.Context, f *lookupFound, x *lookupScratch, name string, d Dictionary, opt option) {
-	rd, ok := d.(RankDictionary)
-	if !ok || len(f.out) < 2 {
-		return
+// order orders the candidates found by the dictionaries of rankers (their
+// indexes in library.all()), wrapped with Rerank or Blend, and reports
+// whether those of Blend did.
+func (q *lookupQuery) order(ctx context.Context, f *lookupFound, x *lookupScratch, rankers []int) (blended bool) {
+	if len(f.out) < 2 {
+		return false
 	}
+	// The scores of Blend are added once the Rerank ones ordered: they are
+	// those of f.out by its order.
+	type blend struct {
+		ranked []Ranked
+		weight float64
+	}
+	var blends []blend
+	for _, i := range rankers {
+		d, opt := unwrap(q.l.all()[i])
+		rd, ok := d.(RankDictionary)
+		if !ok {
+			continue
+		}
+		q.index = i
+		ranked := q.rank(ctx, f, x, dictionaryName(i, d), rd)
+		switch {
+		case len(ranked) == 0:
+		case opt.blend:
+			blends = append(blends, blend{ranked, opt.weight})
+		default:
+			q.rerank(f, x, ranked, opt.margin)
+		}
+	}
+	if len(blends) == 0 {
+		return false
+	}
+	scores := make([]float64, len(f.out))
+	for _, b := range blends {
+		addRanked(scores, f.out, b.ranked, b.weight)
+	}
+	q.addKnown(scores, f, x)
+	q.reorder(f, x, sortByScore(f.out, scores))
+	return true
+}
+
+// rank asks rd (name) for the candidates found: the words of those it
+// ranks, in its order, each once.
+func (q *lookupQuery) rank(ctx context.Context, f *lookupFound, x *lookupScratch, name string, rd RankDictionary) []Ranked {
 	o := ""
 	if q.typ == OkuriAri {
 		o = q.typed
@@ -580,27 +634,33 @@ func (q *lookupQuery) rerank(ctx context.Context, f *lookupFound, x *lookupScrat
 	}
 	f.trace.took(name, start)
 	q.l.report(err)
-	// The words found that d ranks, in its order, each once.
 	var order []Ranked
-	at := map[string]int{}
+	seen := map[string]bool{}
 	for _, r := range ranked {
 		w := candidateWord(normalizeCandidate(r.Candidate))
 		if _, found := x.seen[w]; !found {
 			continue
 		}
-		if _, dup := at[w]; !dup {
-			at[w] = len(order)
+		if !seen[w] {
+			seen[w] = true
 			order = append(order, Ranked{Candidate: w, Score: r.Score})
 		}
 	}
-	if len(order) == 0 {
-		return
+	return order
+}
+
+// rerank orders the candidates found by order, those ranked by a dictionary
+// wrapped with Rerank (see there).
+func (q *lookupQuery) rerank(f *lookupFound, x *lookupScratch, order []Ranked, margin float64) {
+	at := make(map[string]int, len(order))
+	for i, r := range order {
+		at[r.Candidate] = i
 	}
 	first := candidateWord(f.out[0])
-	if q.learnedFirst {
+	if q.learned > 0 {
 		// The one learned stays first, unless d is sure of another.
 		j, ok := at[first]
-		if !ok || order[0].Candidate == first || !(order[0].Score-order[j].Score >= opt.margin) {
+		if !ok || order[0].Candidate == first || !(order[0].Score-order[j].Score >= margin) {
 			return
 		}
 		order = order[:1]
@@ -610,12 +670,17 @@ func (q *lookupQuery) rerank(ctx context.Context, f *lookupFound, x *lookupScrat
 		out = append(out, f.out[x.seen[r.Candidate]])
 	}
 	for _, c := range f.out {
-		if _, ok := at[candidateWord(c)]; !ok || (q.learnedFirst && candidateWord(c) != order[0].Candidate) {
+		if _, ok := at[candidateWord(c)]; !ok || (q.learned > 0 && candidateWord(c) != order[0].Candidate) {
 			out = append(out, c)
 		}
 	}
-	if f.trace != nil && candidateWord(out[0]) != first {
-		f.trace.first, f.trace.preferred = first, candidateWord(out[0])
+	q.reorder(f, x, out)
+}
+
+// reorder puts the candidates found in the order of out.
+func (q *lookupQuery) reorder(f *lookupFound, x *lookupScratch, out []string) {
+	if first, now := candidateWord(f.out[0]), candidateWord(out[0]); f.trace != nil && now != first {
+		f.trace.first, f.trace.preferred = first, now
 	}
 	f.out = out
 	for i, c := range f.out {
@@ -627,7 +692,7 @@ func (q *lookupQuery) rerank(ctx context.Context, f *lookupFound, x *lookupScrat
 // dictionary learned the first.
 func (q *lookupQuery) putPreferredFirst(f *lookupFound, x *lookupScratch) {
 	i, ok := x.seen[q.preferred]
-	if !ok || i == 0 || q.learnedFirst {
+	if !ok || i == 0 || q.learned > 0 {
 		return
 	}
 	if f.trace != nil {

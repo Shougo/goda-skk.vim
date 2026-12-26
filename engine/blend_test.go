@@ -1,0 +1,138 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"math"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// fixedRank ranks as told, whatever the text.
+type fixedRank struct {
+	memDict
+	ranked []Ranked
+	err    error
+	asked  *int
+}
+
+func (d fixedRank) LookupRank(context.Context, HenkanType, string, string, string) ([]Ranked, error) {
+	if d.asked != nil {
+		*d.asked++
+	}
+	return d.ranked, d.err
+}
+
+var blendJisyo = memDict{nasi: map[string][]string{
+	"きしゃ": {"記者;press", "汽車", "帰社"}, "えき": {"駅"}, "#ねん": {"#1年", "#3年"},
+}}
+
+func TestBlend(t *testing.T) {
+	nan := math.NaN()
+	for _, c := range []struct {
+		name    string
+		ranked  []Ranked
+		learned []string // the latest last
+		want    []string
+	}{
+		{"by the model", []Ranked{{"汽車", -1}, {"貴社", -2}, {"帰社", -4}}, nil, []string{"汽車", "帰社", "記者;press"}},
+		{"no scores", []Ranked{{"帰社", nan}, {"汽車", nan}}, nil, []string{"帰社", "汽車", "記者;press"}},
+		{"no order against the scores alone", []Ranked{{"帰社", -2}, {"汽車", -1.9}}, nil, []string{"帰社", "汽車", "記者;press"}},
+		// One learned wins over a better one never confirmed, where
+		// Rerank with a margin of 3 has 汽車.
+		{"learned", []Ranked{{"汽車", -1}, {"帰社", -5}}, []string{"帰社"}, []string{"帰社", "汽車", "記者;press"}},
+		{"learned, far worse", []Ranked{{"汽車", -1}, {"帰社", -21}}, []string{"帰社"}, []string{"汽車", "帰社", "記者;press"}},
+		// Of two learned, the better, where Rerank has the latest.
+		{"both learned", []Ranked{{"汽車", -1}, {"帰社", -2}}, []string{"汽車", "帰社"}, []string{"汽車", "帰社", "記者;press"}},
+		// It ranks none: as without it.
+		{"none ranked", []Ranked{{"貴社", -1}}, []string{"帰社"}, []string{"帰社", "記者;press", "汽車"}},
+	} {
+		s := newSim(t, Config{Dictionaries: []Dictionary{blendJisyo, Blend(fixedRank{ranked: c.ranked}, 1)}})
+		for _, w := range c.learned {
+			s.p.lib.user.Register(OkuriNasi, "きしゃ", w)
+		}
+		got := s.p.lib.lookup(context.Background(), OkuriNasi, "きしゃ", func() string { return "駅の" })
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestBlendSum(t *testing.T) {
+	press := fixedRank{ranked: []Ranked{{"記者", -1}, {"汽車", -3}}}
+	train := fixedRank{ranked: []Ranked{{"汽車", -1}, {"記者", -9}}}
+	for _, c := range []struct {
+		name  string
+		dicts []Dictionary
+		want  string
+	}{
+		{"both", []Dictionary{Blend(press, 1), Blend(train, 1)}, "汽車"},
+		{"by the weights", []Dictionary{Blend(press, 5), Blend(train, 1)}, "記者"},
+		{"one after a Rerank", []Dictionary{Blend(train, 1), Rerank(press, 0)}, "汽車"},
+		{"weight 0", []Dictionary{Blend(train, 0)}, "記者"},
+	} {
+		s := newSim(t, Config{Dictionaries: append([]Dictionary{blendJisyo}, c.dicts...)})
+		got := s.p.lib.lookup(context.Background(), OkuriNasi, "きしゃ", nil)
+		if len(got) != 3 || candidateWord(got[0]) != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// The words before, learned in StudyFile, are in the sum; without an answer
+// of the dictionary, they order as they do without Blend.
+func TestBlendStudy(t *testing.T) {
+	even := []Ranked{{"記者", -1}, {"汽車", -1}}
+	for _, c := range []struct {
+		name string
+		d    fixedRank
+	}{
+		{"ranked", fixedRank{ranked: even}},
+		{"down", fixedRank{err: errors.New("down")}},
+	} {
+		dir := t.TempDir()
+		s := newSim(t, Config{
+			UserDictionary: filepath.Join(dir, "jisyo"), StudyFile: filepath.Join(dir, "study"),
+			Dictionaries: []Dictionary{blendJisyo, Blend(c.d, 1)},
+		})
+		for range 3 {
+			for _, e := range [][2]string{{"夜の", "汽車"}, {"新聞", "記者"}} {
+				s.p.lib.learn(OkuriNasi, "きしゃ", "", e[1])
+				s.p.lib.learnStudy(func() string { return e[0] }, OkuriNasi, "きしゃ", e[1])
+			}
+		}
+		for before, want := range map[string]string{"夜の": "汽車", "新聞": "記者"} {
+			got := s.p.lib.lookup(context.Background(), OkuriNasi, "きしゃ", func() string { return before })
+			if candidateWord(got[0]) != want {
+				t.Errorf("%s: after %s: %q, want %s", c.name, before, got, want)
+			}
+		}
+	}
+}
+
+func TestBlendAsked(t *testing.T) {
+	asked := 0
+	path := filepath.Join(t.TempDir(), "log")
+	d := Blend(fixedRank{ranked: []Ranked{{"汽車", -1}, {"記者", -9}}, asked: &asked}, 1)
+	s := newSim(t, Config{Dictionaries: []Dictionary{blendJisyo, d}, ConvertLog: path})
+	before := func() string { return "駅の" }
+	// One candidate or none, a number, a completion: not asked.
+	for _, w := range []string{"えき", "なし", "2ねん"} {
+		s.p.lib.lookup(context.Background(), OkuriNasi, w, before)
+	}
+	s.p.lib.complete(context.Background(), []string{"き"})
+	if asked != 0 {
+		t.Errorf("asked %d times", asked)
+	}
+	// Through a conversion, with its log.
+	s.typ("Kisha <c-j>")
+	if s.line != "汽車" || asked != 1 {
+		t.Errorf("line: %q, asked %d times", s.line, asked)
+	}
+	b := strings.Join(readLines(t, path), "\n")
+	if !strings.Contains(b, `"first":"記者"`) || !strings.Contains(b, `"preferred":"汽車"`) {
+		t.Errorf("log: %s", b)
+	}
+}
