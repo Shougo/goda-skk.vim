@@ -17,6 +17,8 @@ const (
 	// blendMissing is how much less than the lowest score a candidate that
 	// the model gives no score has.
 	blendMissing = 2.0
+	// blendScorer is for the scores of a Scorer.
+	blendScorer = 0.25
 	// blendLearned is for a candidate of the user dictionary: the model
 	// seldom wins over it with one never confirmed.
 	blendLearned = 3.0

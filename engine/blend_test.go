@@ -136,3 +136,63 @@ func TestBlendAsked(t *testing.T) {
 		t.Errorf("log: %s", b)
 	}
 }
+
+// fixedScorer scores the words as told (0: the others), or none (nil).
+type fixedScorer struct {
+	memDict
+	scores map[string]float64
+	err    error
+	got    *[]string // what it was asked, the last time
+}
+
+func (d fixedScorer) Score(_ context.Context, typ HenkanType, word, okuri, before string, cands []string) ([]float64, error) {
+	if d.got != nil {
+		*d.got = append([]string{string(typ), word, okuri, before}, cands...)
+	}
+	if d.scores == nil {
+		return nil, d.err
+	}
+	out := make([]float64, len(cands))
+	for i, c := range cands {
+		out[i] = d.scores[c]
+	}
+	return out, d.err
+}
+
+func TestBlendScorer(t *testing.T) {
+	var asked []string
+	train := fixedScorer{scores: map[string]float64{"汽車": 4}, got: &asked}
+	press := fixedRank{ranked: []Ranked{{"記者", -1}, {"汽車", -9}}}
+	down := fixedRank{err: errors.New("down")}
+	for _, c := range []struct {
+		name    string
+		dicts   []Dictionary
+		learned string
+		want    string
+	}{
+		{"alone", []Dictionary{Blend(train, 1)}, "", "汽車"},
+		{"by the weight", []Dictionary{Blend(train, 0)}, "", "記者"},
+		{"with a server", []Dictionary{Blend(press, 1), Blend(train, 1)}, "", "記者"},
+		{"with a server, more", []Dictionary{Blend(press, 1), Blend(train, 3)}, "", "汽車"},
+		{"with a server down", []Dictionary{Blend(down, 1), Blend(train, 1)}, "", "汽車"},
+		// The order it scores is that after Rerank.
+		{"after a Rerank", []Dictionary{Blend(train, 1), Rerank(press, 0)}, "", "汽車"},
+		{"learned", []Dictionary{Blend(train, 1)}, "帰社", "帰社"},
+		{"none", []Dictionary{Blend(fixedScorer{}, 1)}, "", "記者"},
+		{"an error", []Dictionary{Blend(fixedScorer{scores: train.scores, err: errors.New("no")}, 1)}, "", "記者"},
+		{"not with Blend", []Dictionary{train}, "", "記者"},
+	} {
+		s := newSim(t, Config{Dictionaries: append([]Dictionary{blendJisyo}, c.dicts...)})
+		if c.learned != "" {
+			s.p.lib.user.Register(OkuriNasi, "きしゃ", c.learned)
+		}
+		got := s.p.lib.lookup(context.Background(), OkuriNasi, "きしゃ", func() string { return "駅の" })
+		if len(got) != 3 || candidateWord(got[0]) != c.want {
+			t.Errorf("%s: %q, want %q first", c.name, got, c.want)
+		}
+	}
+	// The words without their annotations.
+	if want := []string{string(OkuriNasi), "きしゃ", "", "駅の", "帰社", "記者", "汽車"}; !slices.Equal(asked, want) {
+		t.Errorf("asked %q, want %q", asked, want)
+	}
+}

@@ -912,6 +912,55 @@ sweet.New({params})                                           *goda-skk-sweet*
 		Candidates: 10, CompleteLength: 3}))),
 <
 
+stats.New({params})                                           *goda-skk-stats*
+		Statistics of the Japanese Wikipedia, for |goda-skk-blend|,
+		without a server; package
+		github.com/Shougo/goda-skk.vim/dictionary/stats.  It gives
+		no candidates of its own, and scores those of the others by:
+			the word that follows a word and a particle
+			(法律を しこう: 施行; 漫画を かく: 描く)
+			the verb or adjective that begins after up to three
+			characters (喉が かわく: 渇く)
+			how common a word is
+		It tells homophones apart, by the text before on the line;
+		in ordinary text, once the words are learned, it changes
+		little.  A conversion takes less than 0.03 milliseconds.
+		{params} (stats.Params):
+		Directory	of the tables (default
+				"~/.local/share/goda-skk/stats", or in
+				$XDG_DATA_HOME)
+		The tables are not a part of goda-skk.vim:
+		tools/stats-tables.sh downloads them (18 MB, kept in memory)
+		and checks their SHA-256.  They are three of those of
+		fcitx5-dll ("https://github.com/ikegam/dll-models"):
+		starts.bin and links.bin, made of Wikipedia, under CC BY-SA
+		4.0, and words.bin, made of the dictionary of Mozc, under its
+		conditions and those of IPAdic.  Without them, an error is
+		told when the plugin starts, and the order is as without it.
+		Alone, or with a server, each adding its scores: >go
+	StudyFile: "~/.skk-study",
+	Dictionaries: []engine.Dictionary{
+		engine.NewJisyo("~/.skk/SKK-JISYO.L", ""),
+		engine.Blend(sweet.New(sweet.Params{OkuriAri: true}), 1),
+		engine.Blend(stats.New(stats.Params{}), 0.5),
+	},
+<
+		Give it a {weight} of 0.5 beside a server, 1 alone.  The
+		first candidates right, as those of |goda-skk-blend| (the
+		homophones, then "こころ", "人間失格", "坊っちゃん" and
+		"三四郎"), but first the homophones of ijidokun.jsonl of
+		ja-homophone-bench, with nothing learned (1242 words):
+			StudyFile alone
+				46.3% 61.3% 89.7% 87.7% 87.5% 90.4%
+			stats, weight 1
+				73.5% 72.3% 90.6% 88.7% 87.9% 90.9%
+			sweet-server, weight 1
+				68.1% 84.1% 91.2% 90.3% 88.4% 92.1%
+			sweet-server, and stats, weight 0.5
+				73.1% 85.7% 91.3% 90.4% 88.4% 92.2%
+			sweet-server, and stats, weight 1
+				75.4% 86.3% 91.3% 90.3% 88.1% 92.1%
+
 For example, the dictionary file first, then the server, then Google:
 >go
 	Dictionaries: []engine.Dictionary{
@@ -1024,7 +1073,8 @@ engine.Blend({dictionary}, {weight})                          *goda-skk-blend*
 		choose together among those learned.  Use it in place of
 		Rerank, with StudyFile.  When {dictionary} ranks none (its
 		server is down), the order is that without it.  Several
-		Blend dictionaries each add their scores.
+		Blend dictionaries each add their scores: |goda-skk-stats|
+		beside a server, or in place of one.
 		A {weight} of 1 suits most.  The first candidates right, by
 		sweet-server with zenz-v3.1-small and the context
 		statistics, with SKK-JISYO.L, OkuriAri and StudyFile, for
@@ -1130,6 +1180,14 @@ higher for a more likely one (math.NaN(): unknown). >go
 	LookupRank(ctx context.Context, typ engine.HenkanType,
 	word, okuri, before string) ([]engine.Ranked, error)
 	// engine.Ranked: struct{ Candidate string; Score float64 }
+<
+A dictionary that also has this method is an engine.Scorer: wrapped with
+|goda-skk-blend|, it is called instead of the others, with the candidates
+found (without their annotations), and gives the score of each, higher for a
+more likely one, in natural logarithms (nil: none). >go
+	Score(ctx context.Context, typ engine.HenkanType,
+	word, okuri, before string, candidates []string)
+	([]float64, error)
 <
 
 Readings with digits look up "#" in the dictionaries (the reading "1かい"

@@ -70,6 +70,16 @@ type RankDictionary interface {
 	LookupRank(ctx context.Context, typ HenkanType, word, okuri, before string) ([]Ranked, error)
 }
 
+// Scorer is a dictionary that gives no candidates, but scores those of the
+// others by the text before the reading (dictionary/stats): wrapped with
+// Blend, Score is called instead of the lookups, with the words found
+// (okuri as for SureDictionary). It returns the score of each, higher for a
+// more likely one, in natural logarithms, or none (nil) when it cannot tell.
+type Scorer interface {
+	Dictionary
+	Score(ctx context.Context, typ HenkanType, word, okuri, before string, candidates []string) ([]float64, error)
+}
+
 // Ranked is a candidate of a RankDictionary and its score, higher for a
 // more likely one (NaN: unknown).
 type Ranked struct {
@@ -152,7 +162,7 @@ func Rerank(d Dictionary, margin float64) Dictionary {
 // wins here over a better one never confirmed, and d and StudyFile choose
 // together among those learned. Each Blend dictionary adds its own scores.
 // When none ranks a candidate (the server is down), the order is that
-// without them.
+// without them. d may be a Scorer too, which needs no server.
 func Blend(d Dictionary, weight float64) Dictionary {
 	o := wrap(d)
 	o.rerank = true
@@ -588,8 +598,13 @@ func (q *lookupQuery) order(ctx context.Context, f *lookupFound, x *lookupScratc
 		weight float64
 	}
 	var blends []blend
+	var scorers []int
 	for _, i := range rankers {
 		d, opt := unwrap(q.l.all()[i])
+		if _, ok := d.(Scorer); ok && opt.blend {
+			scorers = append(scorers, i)
+			continue
+		}
 		rd, ok := d.(RankDictionary)
 		if !ok {
 			continue
@@ -604,15 +619,46 @@ func (q *lookupQuery) order(ctx context.Context, f *lookupFound, x *lookupScratc
 			q.rerank(f, x, ranked, opt.margin)
 		}
 	}
-	if len(blends) == 0 {
-		return false
-	}
 	scores := make([]float64, len(f.out))
 	for _, b := range blends {
 		addRanked(scores, f.out, b.ranked, b.weight)
+		blended = true
+	}
+	for _, i := range scorers {
+		d, opt := unwrap(q.l.all()[i])
+		if q.addScored(ctx, scores, f, x, dictionaryName(i, d), d.(Scorer), opt.weight) {
+			blended = true
+		}
+	}
+	if !blended {
+		return false
 	}
 	q.addKnown(scores, f, x)
 	q.reorder(f, x, sortByScore(f.out, scores))
+	return true
+}
+
+// addScored adds to scores, those of the candidates found, what sd (name)
+// says of them times weight, and reports whether it said something.
+func (q *lookupQuery) addScored(ctx context.Context, scores []float64, f *lookupFound, x *lookupScratch, name string, sd Scorer, weight float64) bool {
+	words := make([]string, len(f.out))
+	for i, c := range f.out {
+		words[i] = candidateWord(c)
+	}
+	o := ""
+	if q.typ == OkuriAri {
+		o = q.typed
+	}
+	start := time.Now()
+	said, err := sd.Score(ctx, q.typ, q.word, o, x.beforeText(), words)
+	f.trace.took(name, start)
+	q.l.report(err)
+	if err != nil || len(said) != len(scores) {
+		return false
+	}
+	for i, s := range said {
+		scores[i] += weight * blendScorer * s
+	}
 	return true
 }
 

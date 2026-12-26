@@ -19,7 +19,8 @@ conversion of [karukan](https://github.com/togatoga/karukan)
 (`dictionary/karukan`), sweet-server of
 [Sweet IME](https://github.com/frost-1256/sweet-ime) (`dictionary/sweet`),
 and other servers with their API (`dictionary/convserver`) can be
-dictionaries.
+dictionaries. Statistics of Wikipedia (`dictionary/stats`) tell homophones
+apart by the text before them, without a server.
 
 Before 1.0.0, a change that breaks extensions or configurations is made only
 in a minor version and said in its release.
