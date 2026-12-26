@@ -162,6 +162,7 @@ func (d fixedScorer) Score(_ context.Context, typ HenkanType, word, okuri, befor
 func TestBlendScorer(t *testing.T) {
 	var asked []string
 	train := fixedScorer{scores: map[string]float64{"汽車": 4}, got: &asked}
+	unsure := fixedScorer{scores: map[string]float64{"汽車": blendSureBy - 0.5}}
 	press := fixedRank{ranked: []Ranked{{"記者", -1}, {"汽車", -9}}}
 	down := fixedRank{err: errors.New("down")}
 	for _, c := range []struct {
@@ -177,7 +178,11 @@ func TestBlendScorer(t *testing.T) {
 		{"with a server down", []Dictionary{Blend(down, 1), Blend(train, 1)}, "", "汽車"},
 		// The order it scores is that after Rerank.
 		{"after a Rerank", []Dictionary{Blend(train, 1), Rerank(press, 0)}, "", "汽車"},
-		{"learned", []Dictionary{Blend(train, 1)}, "帰社", "帰社"},
+		{"learned the one it is sure of", []Dictionary{Blend(train, 1)}, "汽車", "汽車"},
+		{"learned, and not sure", []Dictionary{Blend(unsure, 1)}, "帰社", "帰社"},
+		{"learned, and sure", []Dictionary{Blend(train, 1)}, "帰社", "汽車"},
+		{"learned, sure, with a server", []Dictionary{Blend(press, 0.5), Blend(train, 0.5)}, "帰社", "汽車"},
+		{"learned, sure, with no weight", []Dictionary{Blend(train, 0)}, "帰社", "帰社"},
 		{"none", []Dictionary{Blend(fixedScorer{}, 1)}, "", "記者"},
 		{"an error", []Dictionary{Blend(fixedScorer{scores: train.scores, err: errors.New("no")}, 1)}, "", "記者"},
 		{"not with Blend", []Dictionary{train}, "", "記者"},
@@ -194,5 +199,32 @@ func TestBlendScorer(t *testing.T) {
 	// The words without their annotations.
 	if want := []string{string(OkuriNasi), "きしゃ", "", "駅の", "帰社", "記者", "汽車"}; !slices.Equal(asked, want) {
 		t.Errorf("asked %q, want %q", asked, want)
+	}
+}
+
+// One choice against a Scorer that is sure is kept after the same text.
+func TestBlendScorerChosen(t *testing.T) {
+	train := fixedScorer{scores: map[string]float64{"汽車": blendSureBy}}
+	s := newSim(t, Config{
+		Dictionaries: []Dictionary{blendJisyo, Blend(train, 0.5)},
+		StudyFile:    filepath.Join(t.TempDir(), "study"),
+	})
+	lib := s.p.lib
+	before := func() string { return "駅の" }
+	first := func() string {
+		return candidateWord(lib.lookup(context.Background(), OkuriNasi, "きしゃ", before)[0])
+	}
+	choose := func(before string) {
+		lib.learn(OkuriNasi, "きしゃ", "", "記者")
+		lib.learnStudy(func() string { return before }, OkuriNasi, "きしゃ", "記者")
+	}
+	choose("新聞の")
+	if got := first(); got != "汽車" {
+		t.Errorf("learned after another text: %q", got)
+	}
+	choose("駅の")
+	choose("駅の")
+	if got := first(); got != "記者" {
+		t.Errorf("chosen after the text: %q", got)
 	}
 }

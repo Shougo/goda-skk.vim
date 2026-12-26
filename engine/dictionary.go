@@ -162,7 +162,8 @@ func Rerank(d Dictionary, margin float64) Dictionary {
 // wins here over a better one never confirmed, and d and StudyFile choose
 // together among those learned. Each Blend dictionary adds its own scores.
 // When none ranks a candidate (the server is down), the order is that
-// without them. d may be a Scorer too, which needs no server.
+// without them. d may be a Scorer too, which needs no server: a word never
+// confirmed that it puts first by far wins over those learned.
 func Blend(d Dictionary, weight float64) Dictionary {
 	o := wrap(d)
 	o.rerank = true
@@ -626,7 +627,8 @@ func (q *lookupQuery) order(ctx context.Context, f *lookupFound, x *lookupScratc
 	}
 	for _, i := range scorers {
 		d, opt := unwrap(q.l.all()[i])
-		if q.addScored(ctx, scores, f, x, dictionaryName(i, d), d.(Scorer), opt.weight) {
+		if said := q.score(ctx, f, x, dictionaryName(i, d), d.(Scorer)); said != nil {
+			q.addScored(scores, said, opt.weight)
 			blended = true
 		}
 	}
@@ -638,9 +640,9 @@ func (q *lookupQuery) order(ctx context.Context, f *lookupFound, x *lookupScratc
 	return true
 }
 
-// addScored adds to scores, those of the candidates found, what sd (name)
-// says of them times weight, and reports whether it said something.
-func (q *lookupQuery) addScored(ctx context.Context, scores []float64, f *lookupFound, x *lookupScratch, name string, sd Scorer, weight float64) bool {
+// score is what sd (name) says of the candidates found: the score of each,
+// or nil.
+func (q *lookupQuery) score(ctx context.Context, f *lookupFound, x *lookupScratch, name string, sd Scorer) []float64 {
 	words := make([]string, len(f.out))
 	for i, c := range f.out {
 		words[i] = candidateWord(c)
@@ -653,13 +655,10 @@ func (q *lookupQuery) addScored(ctx context.Context, scores []float64, f *lookup
 	said, err := sd.Score(ctx, q.typ, q.word, o, x.beforeText(), words)
 	f.trace.took(name, start)
 	q.l.report(err)
-	if err != nil || len(said) != len(scores) {
-		return false
+	if err != nil || len(said) != len(f.out) {
+		return nil
 	}
-	for i, s := range said {
-		scores[i] += weight * blendScorer * s
-	}
-	return true
+	return said
 }
 
 // rank asks rd (name) for the candidates found: the words of those it

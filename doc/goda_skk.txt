@@ -924,7 +924,11 @@ stats.New({params})                                           *goda-skk-stats*
 			how common a word is
 		It tells homophones apart, by the text before on the line;
 		in ordinary text, once the words are learned, it changes
-		little.  A conversion takes less than 0.03 milliseconds.
+		little.  A word never confirmed that it puts first by far
+		comes before those learned (漫画を かく: 描く, with only 書く
+		learned).  When that is wrong, choose the other: StudyFile
+		keeps it after that text, once or twice confirmed.
+		A conversion takes less than 0.03 milliseconds.
 		{params} (stats.Params):
 		Directory	of the tables (default
 				"~/.local/share/goda-skk/stats", or in
@@ -953,13 +957,16 @@ stats.New({params})                                           *goda-skk-stats*
 			StudyFile alone
 				46.3% 61.3% 89.7% 87.7% 87.5% 90.4%
 			stats, weight 1
-				73.5% 72.3% 90.6% 88.7% 87.9% 90.9%
+				73.5% 72.3% 90.3% 88.5% 87.7% 90.8%
 			sweet-server, weight 1
 				68.1% 84.1% 91.2% 90.3% 88.4% 92.1%
 			sweet-server, and stats, weight 0.5
-				73.1% 85.7% 91.3% 90.4% 88.4% 92.2%
+				73.1% 85.7% 91.1% 90.2% 88.2% 92.2%
 			sweet-server, and stats, weight 1
-				75.4% 86.3% 91.3% 90.3% 88.1% 92.1%
+				75.4% 86.3% 91.0% 90.0% 87.9% 91.9%
+		With only another homophone learned, once after another text,
+		of those of ijidokun.jsonl (1105 words): 48.0% beside
+		sweet-server, by a {weight} of 0.5.
 
 For example, the dictionary file first, then the server, then Google:
 >go
@@ -1074,7 +1081,8 @@ engine.Blend({dictionary}, {weight})                          *goda-skk-blend*
 		Rerank, with StudyFile.  When {dictionary} ranks none (its
 		server is down), the order is that without it.  Several
 		Blend dictionaries each add their scores: |goda-skk-stats|
-		beside a server, or in place of one.
+		beside a server, or in place of one.  A word that those
+		statistics put first by far wins over one learned.
 		A {weight} of 1 suits most.  The first candidates right, by
 		sweet-server with zenz-v3.1-small and the context
 		statistics, with SKK-JISYO.L, OkuriAri and StudyFile, for
