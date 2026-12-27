@@ -556,7 +556,11 @@ TypoFirstLength		With TypoCorrection, a reading of at most this many
 			a and i swapped) gives 問題 first.  A longer one is
 			more likely a phrase that only the Fallback
 			dictionary knows.  The fix learned (TypoFile) stays
-			first of them.
+			first of them.  A verb or an adjective typed without
+			its okurigana is no typo, when a conjugation
+			dictionary (skk-verb-adjective-dictionary) has it:
+			▽あたらしい gives 新しい of the Fallback dictionary
+			first, not 新子 of あたらし.
 
 TypoFile		With TypoCorrection, a file of JSON Lines that keeps
 			the typos fixed by typing again (default:

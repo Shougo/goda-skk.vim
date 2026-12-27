@@ -108,7 +108,10 @@ func (p *Plugin) TypoFirst(ctx context.Context, typed string, typo []Completion)
 		n = 1
 	}
 	// Not before what the user dictionary learned.
-	return len(typo) > n && p.cfg.typoFirst(typed) && !p.lib.hasLocalPrefix(ctx, typed, true)
+	// Nor before a verb or an adjective typed whole (あたらしい is no typo
+	// of あたらし).
+	return len(typo) > n && p.cfg.typoFirst(typed) && !p.lib.hasLocalPrefix(ctx, typed, true) &&
+		!p.lib.inflected(ctx, typed)
 }
 
 // Complete returns the candidates of the readings that start with r (and go

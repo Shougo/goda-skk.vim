@@ -432,7 +432,8 @@ func backFromAutoHenkan(c *Context, key string) (done bool) {
 // (Config.TypoCorrection): they come before the registration. A reading
 // that only a Fallback dictionary converts (dictionary/karukan, which
 // converts any reading) gets them after its first candidate, or before it
-// for a short reading (Config.TypoFirstLength) a key off.
+// for a short reading (Config.TypoFirstLength) a key off, unless it is a
+// verb or an adjective typed without its okurigana (library.inflected).
 func typoCandidates(c *Context, fellBack bool) {
 	s := &c.state
 	if s.mode != modeOkuriNasi || s.affix != affixNone || s.directInput {
@@ -444,7 +445,8 @@ func typoCandidates(c *Context, fellBack bool) {
 	}
 	pos := min(1, len(s.candidates))
 	readings := c.lib.typoReadings(c.ctx, s.table, raw, s.word, typoMaxReadings, true)
-	if fellBack && len(readings) > 0 && !readings[0].twoKeys && c.cfg.typoFirst(s.word) {
+	if fellBack && len(readings) > 0 && !readings[0].twoKeys && c.cfg.typoFirst(s.word) &&
+		!c.lib.inflected(c.ctx, s.word) {
 		// A short reading a key off one of the dictionaries: more likely
 		// a typo than a word only the Fallback dictionary knows. The
 		// fix learned (typoFixCandidate) stays first of them.

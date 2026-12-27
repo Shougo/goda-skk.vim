@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -75,6 +76,61 @@ func takes(tag, ending string) bool {
 	}
 	r, _ := utf8.DecodeRuneInString(ending)
 	return ending == "" || strings.ContainsRune(kana, r)
+}
+
+// wholeEndings: the endings after a stem of each conjugation that make a
+// word typed whole: the dictionary form, the past and the て form, and
+// those of the adjectives. Not every form: the shorter ones (書き, 書か)
+// are also what a typo makes.
+var wholeEndings = map[string][]string{
+	"@verb-5-k":      {"く", "いた", "いて"},
+	"@verb-5-k-iku":  {"く", "った", "って"},
+	"@verb-5-g":      {"ぐ", "いだ", "いで"},
+	"@verb-5-s":      {"す", "した", "して"},
+	"@verb-5-t":      {"つ", "った", "って"},
+	"@verb-5-n":      {"ぬ", "んだ", "んで"},
+	"@verb-5-b":      {"ぶ", "んだ", "んで"},
+	"@verb-5-m":      {"む", "んだ", "んで"},
+	"@verb-5-r":      {"る", "った", "って"},
+	"@verb-5-r-aru":  {"る", "った", "って"},
+	"@verb-5-w":      {"う", "った", "って"},
+	"@verb-1":        {"る", "た", "て"},
+	"@verb-1-kureru": {"る", "た", "て"},
+	"@adj":           {"い", "く", "くて", "かった", "さ"},
+}
+
+// inflected reports whether reading, typed without okurigana, is a verb or
+// an adjective of the conjugation dictionaries with its ending
+// ("あたらしい", of "あたらし /新し;@adj/"): a word, though no dictionary
+// has it as a reading.
+func (l *library) inflected(ctx context.Context, reading string) bool {
+	for i := range reading {
+		if i > 0 && l.hasStem(ctx, reading[:i], func(tag string) bool {
+			return slices.Contains(wholeEndings[tag], reading[i:])
+		}) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasStem reports whether a conjugation dictionary has the stem reading,
+// of a conjugation that ok takes.
+func (l *library) hasStem(ctx context.Context, reading string, ok func(tag string) bool) bool {
+	for _, d := range l.all() {
+		d, opt := unwrap(d)
+		if _, file := d.(blockDictionary); !file || skipped(d, opt) {
+			continue
+		}
+		cs, err := d.Lookup(ctx, OkuriNasi, reading)
+		l.report(err)
+		for _, c := range cs {
+			if tag, tagged := stemTag(c); tagged && ok(tag) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // conjugationSplits returns how a reading with okurigana (word, its

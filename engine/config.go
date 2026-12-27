@@ -127,7 +127,9 @@ type Config struct {
 	// many characters that only a Fallback dictionary converts gets the
 	// candidates of a reading a key off first, before those of the
 	// Fallback dictionary (default 5; new(0) for never). A longer one is
-	// more likely a phrase that only it knows.
+	// more likely a phrase that only it knows. Not for a verb or an
+	// adjective of a conjugation dictionary typed without okurigana
+	// ("あたらしい"): it is no typo.
 	TypoFirstLength *int
 }
 

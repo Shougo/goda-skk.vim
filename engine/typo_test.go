@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -474,5 +475,39 @@ func TestTypoCorrectionLearnedReading(t *testing.T) {
 	s.typ("Densya ")
 	if got := s.p.c.state.candidates; !slices.Equal(got, []string{"電車"}) {
 		t.Errorf("of a file: %q", got)
+	}
+}
+
+// A verb or an adjective of a conjugation dictionary typed without its
+// okurigana is no typo: the Fallback dictionary first, whatever
+// TypoFirstLength (新しい, not 新子 of あたらし).
+func TestTypoCorrectionInflected(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "SKK-JISYO.typo")
+	if err := os.WriteFile(path, []byte(";; okuri-nasi entries.\n"+
+		"あたらし /新子/新し;@adj/\nはな /話;@verb-5-s/\nはなし /話/\nたべ /食べ;@verb-1/\nたべり /他縁/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		keys string
+		want []string
+	}{
+		{"Atarasii ", []string{"あたらしい!", "新子"}},
+		{"Hanasu ", []string{"はなす!", "話"}},
+		{"Taberu ", []string{"たべる!", "他縁"}},
+		// No form of them: a typo still.
+		{"Atarasiu ", []string{"新子", "あたらしう!"}},
+		{"Hanaso ", []string{"話", "はなそ!"}},
+	} {
+		s := newSim(t, Config{Dictionaries: []Dictionary{NewJisyo(path, "utf-8"), Fallback(convertAll{})}, TypoCorrection: true})
+		s.typ(tc.keys)
+		if got := s.p.c.state.candidates; !slices.Equal(got, tc.want) {
+			t.Errorf("%q: %q, want %q", tc.keys, got, tc.want)
+		}
+		// The completion too.
+		typed := s.p.c.state.word
+		typo := s.p.CompleteTypo(t.Context(), Reading{Kana: typed, Raw: strings.ToLower(strings.TrimSpace(tc.keys))})
+		if first := s.p.TypoFirst(t.Context(), typed, typo); first != (tc.want[0] != typed+"!") {
+			t.Errorf("%q: TypoFirst %v of %v", typed, first, typo)
+		}
 	}
 }
