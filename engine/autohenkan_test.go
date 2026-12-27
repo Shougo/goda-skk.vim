@@ -1,6 +1,10 @@
 package engine
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestAutoHenkan(t *testing.T) {
 	s := newSim(t, Config{AutoHenkanDelay: 300})
@@ -233,5 +237,55 @@ func TestAutoHenkanTab(t *testing.T) {
 	s.typ(" ")
 	if got := s.preedit(); got != "▼漢字" || s.res.AutoHenkanShown {
 		t.Errorf("<Space>: %q, AutoHenkanShown %v", got, s.res.AutoHenkanShown)
+	}
+}
+
+// The timer in the middle of an adjective: the reading goes on with "i".
+func TestAutoHenkanAdjective(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "SKK-JISYO.adj")
+	if err := os.WriteFile(path, []byte(";; okuri-nasi entries.\n"+
+		"あたらし /新子/新し;@adj/\nかんじ /漢字/感じ;@verb-1/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	typos := filepath.Join(t.TempDir(), "typo")
+	s := newSim(t, Config{Dictionaries: []Dictionary{NewJisyo(path, "utf-8"), Fallback(convertAll{})},
+		AutoHenkanDelay: 300, TypoCorrection: true, TypoFile: typos})
+	s.typ("Atarasi")
+	s.call("autoHenkan")
+	if got := s.preedit(); got != "▼新子" {
+		t.Fatalf("converted: %q", got)
+	}
+	s.typ("i")
+	if got := s.preedit(); got != "▽あたらしい" || s.line != "▽あたらしい" || s.res.AutoHenkan != 300 {
+		t.Fatalf("i: %q, line %q, AutoHenkan %d", got, s.line, s.res.AutoHenkan)
+	}
+	s.call("autoHenkan")
+	if got := s.preedit(); got != "▼あたらしい!" {
+		t.Errorf("converted again: %q", got)
+	}
+	// Confirmed: あたらし was no typo.
+	s.typ("<c-j>")
+	if b, err := os.ReadFile(typos); err == nil && len(b) > 0 {
+		t.Errorf("learned: %s", b)
+	}
+
+	// Another letter confirms, and so does "i" after a noun, or after
+	// <Space>.
+	for _, tc := range []struct{ keys, then, want string }{
+		{"Atarasi", "ga", "新子が"},
+		{"Kanji", "i", "漢字い"},
+	} {
+		s.line = ""
+		s.typ(tc.keys)
+		s.call("autoHenkan")
+		s.typ(tc.then)
+		if s.line != tc.want {
+			t.Errorf("%s, then %s: line %q", tc.keys, tc.then, s.line)
+		}
+	}
+	s.line = ""
+	s.typ("Atarasi i")
+	if s.line != "新子い" {
+		t.Errorf("after <Space>: line %q", s.line)
 	}
 }

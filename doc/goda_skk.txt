@@ -595,7 +595,10 @@ AutoHenkanDelay		Convert a reading without okurigana as <Space> does
 			pause, then "go" gives 日本ご).  <BS> and <C-h> go
 			back to the reading instead (converted again only
 			once it changed: <BS> again and "go" gives
-			▽にほご).  A reading whose romaji is left ("n" of
+			▽にほご).  So does "i" on the stem of an adjective
+			of a conjugation dictionary, and is typed: "Atarasi",
+			a pause (▼新子), then "i" gives ▽あたらしい.  A
+			reading whose romaji is left ("n" of
 			▽へんかn) is converted with it as kana, which <BS>
 			gives back.  So does <Tab>, mapped meanwhile only:
 			the completion of the reading shows again, and

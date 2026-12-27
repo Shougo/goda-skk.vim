@@ -404,13 +404,21 @@ func (s *state) feedIsKana() bool {
 // choose an item of the completion of the reading, which shows again): done is
 // whether it did, with nothing more to do with the key. Another key does
 // what it does while converting: a letter confirms and is typed, as after
-// <Space>.
+// <Space>. But the "i" of an adjective whose stem was converted ("あたらし"
+// of 新しい, 新子) goes on with the reading.
 func backFromAutoHenkan(c *Context, key string) (done bool) {
 	s := &c.state
 	if s.kind != stateHenkan || !s.auto {
 		return false
 	}
 	s.auto = false
+	if key == "i" && s.autoFeed == "" && c.lib.hasStem(c.ctx, s.autoReading, func(tag string) bool { return tag == "@adj" }) {
+		// The timer came in the middle of an adjective (あたらし + い):
+		// the reading goes on. Nothing given up, so no typo to learn.
+		c.typoLast, c.typoRetry = nil, nil
+		s.backToReading()
+		return false
+	}
 	// <Tab>: Vim maps it only meanwhile (Result.AutoHenkan), for the
 	// completion of the reading.
 	back := key == "<tab>" || c.keymaps["input"].keys[key] == "deleteChar"
@@ -420,11 +428,17 @@ func backFromAutoHenkan(c *Context, key string) (done bool) {
 	// Given up, as by "x": a reading typed again a key or two off learns
 	// the fix (Config.TypoFile).
 	c.giveUpTypoAttempt()
+	s.backToReading()
+	s.autoDeclined = s.autoKey()
+	return true
+}
+
+// backToReading goes back from a conversion of Config.AutoHenkanDelay to
+// the reading as it was typed.
+func (s *state) backToReading() {
 	s.kind = stateInput
 	s.candidates, s.readings, s.index, s.word, s.trace = nil, nil, 0, "", nil
 	s.henkanFeed, s.feed = s.autoReading, s.autoFeed
-	s.autoDeclined = s.autoKey()
-	return true
 }
 
 // typoCandidates are, for a reading without okurigana that has no
