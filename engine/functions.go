@@ -458,7 +458,7 @@ func typoCandidates(c *Context, fellBack bool) {
 		return
 	}
 	pos := min(1, len(s.candidates))
-	readings := c.lib.typoReadings(c.ctx, s.table, raw, s.word, typoMaxReadings, true)
+	readings := c.lib.typoReadings(c.ctx, s.table, raw, s.word, typoMaxRanked, true)
 	if fellBack && len(readings) > 0 && !readings[0].twoKeys && c.cfg.typoFirst(s.word) &&
 		!c.lib.inflected(c.ctx, s.word) {
 		// A short reading a key off one of the dictionaries: more likely
@@ -475,7 +475,7 @@ func typoCandidates(c *Context, fellBack bool) {
 			pos = 1
 		}
 	}
-	for _, r := range c.lib.lookupTypos(c.ctx, readings, c.before) {
+	for _, r := range c.lib.lookupTypos(c.ctx, readings, c.before, typoMaxReadings) {
 		var cands []string
 		for _, cand := range r.cands {
 			// Not again what the Fallback dictionary gave.
@@ -522,6 +522,10 @@ func (s *state) insertCandidates(pos int, reading string, cands []string) {
 
 // typoMaxReadings is how many readings a typo is corrected to.
 const typoMaxReadings = 3
+
+// typoMaxRanked is how many readings a dictionary that ranks chooses those
+// from (library.lookupTypos).
+const typoMaxRanked = 8
 
 // candidateReading is the reading of the candidate i: the one typed, or
 // that of a typo corrected.

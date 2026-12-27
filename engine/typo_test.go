@@ -569,3 +569,59 @@ func TestTypoCorrectionRanked(t *testing.T) {
 		}
 	}
 }
+
+// downRanker is a server that does not answer: calls counts the requests.
+type downRanker struct {
+	memDict
+	calls *int
+}
+
+func (d downRanker) LookupRank(context.Context, HenkanType, string, string, string) ([]Ranked, error) {
+	*d.calls++
+	return nil, nil
+}
+
+// The readings are chosen from more than are shown.
+func TestLookupTyposLimit(t *testing.T) {
+	j := memDict{nasi: map[string][]string{
+		"でんば": {"電場"}, "でん": {"殿"}, "でんだ": {"伝田"}, "でんわ": {"電話"},
+	}}
+	readings := []typoReading{{"でんば", 1, false}, {"でん", 1, false}, {"でんだ", 1.3, false}, {"でんわ", 1.3, false}}
+	before := func() string { return "会社に" }
+	words := func(l *library, limit int) []string {
+		var out []string
+		for _, f := range l.lookupTypos(t.Context(), readings, before, limit) {
+			out = append(out, f.cands...)
+		}
+		return out
+	}
+	ranker := typoRanker{scores: map[string]map[string]float64{"会社に": {"でんわ": -0.1, "でんだ": -3}}}
+	calls := 0
+	for _, tc := range []struct {
+		name  string
+		dicts []Dictionary
+		want  []string
+	}{
+		{"no ranker", []Dictionary{j}, []string{"電場", "殿"}},
+		{"down", []Dictionary{j, Blend(downRanker{calls: &calls}, 1)}, []string{"電場", "殿"}},
+		{"ranked", []Dictionary{j, Blend(scoreAll{ranker}, 1)}, []string{"電話", "伝田"}},
+	} {
+		if got := words(&library{dicts: tc.dicts}, 2); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	// Not asked for each of the 4 readings when it does not answer.
+	if calls != 2 {
+		t.Errorf("%d requests to a server that does not answer", calls)
+	}
+}
+
+// scoreAll gives a low score to what typoRanker does not rank.
+type scoreAll struct{ typoRanker }
+
+func (d scoreAll) LookupRank(ctx context.Context, typ HenkanType, word, okuri, before string) ([]Ranked, error) {
+	if r, err := d.typoRanker.LookupRank(ctx, typ, word, okuri, before); len(r) > 0 || err != nil {
+		return r, err
+	}
+	return []Ranked{{"ほか", -9}}, nil
+}

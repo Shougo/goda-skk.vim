@@ -437,13 +437,15 @@ type typoFound struct {
 	score   float64
 }
 
-// lookupTypos looks readings (typoReadings) up. A dictionary that ranks by
-// the text before them (Rerank, Blend) tells which was meant as well: the
-// reading whose best candidate it scores highest comes first. The scores
-// are log probabilities of a word given its reading, so those of different
-// readings compare. Those it gives no score stay after, in their order, and
-// so do all when it does not answer.
-func (l *library) lookupTypos(ctx context.Context, readings []typoReading, before func() string) []typoFound {
+// lookupTypos looks readings (typoReadings) up, and returns limit of them at
+// most. A dictionary that ranks by the text before them (Rerank, Blend) tells
+// which was meant as well: the readings whose best candidate it scores
+// highest come first, of all those given ("denna" after 会社に: 電話, whose
+// edit is the least plausible of 7). The scores are log probabilities of a
+// word given its reading, so those of different readings compare. Those it
+// gives no score stay after, in their order. Without such a dictionary, or
+// once it does not answer, they are the first of readings.
+func (l *library) lookupTypos(ctx context.Context, readings []typoReading, before func() string, limit int) []typoFound {
 	var rd RankDictionary
 	index, text := -1, ""
 	if len(readings) > 1 {
@@ -456,8 +458,12 @@ func (l *library) lookupTypos(ctx context.Context, readings []typoReading, befor
 			before = func() string { return text }
 		}
 	}
-	out := make([]typoFound, len(readings))
+	var out []typoFound
+	silent := 0
 	for i, r := range readings {
+		if rd == nil && i >= limit {
+			break
+		}
 		var ranked []Ranked
 		if rd != nil {
 			// One after another: sweet-server takes twice as long
@@ -465,12 +471,20 @@ func (l *library) lookupTypos(ctx context.Context, readings []typoReading, befor
 			var err error
 			ranked, err = rd.LookupRank(ctx, OkuriNasi, r.reading, "", text)
 			l.keep(prefetchKey{index: index, rank: true, typ: OkuriNasi, word: r.reading, before: text}, ranked, err)
+			if len(ranked) == 0 {
+				silent++
+			}
+			if err != nil || silent > 1 {
+				// Down or too slow (one may have no candidates):
+				// not waited for again and again.
+				rd = nil
+			}
 		}
 		cands := l.lookup(ctx, OkuriNasi, r.reading, before)
-		out[i] = typoFound{r.reading, cands, bestScore(ranked, cands)}
+		out = append(out, typoFound{r.reading, cands, bestScore(ranked, cands)})
 	}
 	slices.SortStableFunc(out, func(a, b typoFound) int { return cmp.Compare(b.score, a.score) })
-	return out
+	return out[:min(len(out), limit)]
 }
 
 // bestScore is the highest score that ranked gives to one of cands (-Inf:
