@@ -92,6 +92,29 @@ func (l *library) prefetch(word, before string) {
 	}
 }
 
+// keep keeps what a dictionary just gave for key as if it was made ahead:
+// the lookup that follows takes it instead of asking again. The calls kept
+// before are canceled and forgotten.
+func (l *library) keep(key prefetchKey, ranked []Ranked, err error) {
+	call := &prefetchCall{done: make(chan struct{}), ranked: ranked, err: err}
+	close(call.done)
+	l.pre.mu.Lock()
+	defer l.pre.mu.Unlock()
+	if l.pre.cancel != nil {
+		l.pre.cancel()
+		l.pre.cancel = nil
+	}
+	l.pre.calls = map[prefetchKey]*prefetchCall{key: call}
+}
+
+// ranker returns the RankDictionary of d, wrapped with Rerank or Blend and
+// looked up now.
+func ranker(d Dictionary) (RankDictionary, bool) {
+	inner, opt := unwrap(d)
+	rd, ok := inner.(RankDictionary)
+	return rd, ok && opt.rerank && !skipped(inner, opt)
+}
+
 // prefetched returns the call made ahead for key, once it is done: ok is
 // false for none, or one canceled (it is asked again then).
 func (l *library) prefetched(ctx context.Context, key prefetchKey) (_ *prefetchCall, ok bool) {

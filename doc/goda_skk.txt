@@ -538,7 +538,12 @@ TypoCorrection		Correct a typo of a reading without okurigana that
 			that reading learns the candidate confirmed.  The
 			servers are not asked for the readings of the edits
 			(hundreds are checked), only for the candidates of
-			those found.  A reading that only a Fallback
+			those found.  A server wrapped with engine.Rerank()
+			or engine.Blend() (|goda-skk-sweet|) also tells which
+			of those readings was meant, by the text before: the
+			one whose best candidate it scores highest comes
+			first ("denea" after 会社に gives 電話 before 伝田).
+			A reading that only a Fallback
 			dictionary converts (|goda-skk-karukan|, which
 			converts any reading) gets them too, after its first
 			candidate, or before it for a short reading

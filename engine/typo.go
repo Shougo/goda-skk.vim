@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -426,6 +427,75 @@ func (l *library) typoReadings(ctx context.Context, table *KanaTable, raw, typed
 		return cmp.Compare(ca, cb)
 	})
 	return out[:min(len(out), limit)]
+}
+
+// typoFound is a reading a typo is corrected to, with its candidates and the
+// score of the best of them (bestScore).
+type typoFound struct {
+	reading string
+	cands   []string
+	score   float64
+}
+
+// lookupTypos looks readings (typoReadings) up. A dictionary that ranks by
+// the text before them (Rerank, Blend) tells which was meant as well: the
+// reading whose best candidate it scores highest comes first. The scores
+// are log probabilities of a word given its reading, so those of different
+// readings compare. Those it gives no score stay after, in their order, and
+// so do all when it does not answer.
+func (l *library) lookupTypos(ctx context.Context, readings []typoReading, before func() string) []typoFound {
+	var rd RankDictionary
+	index, text := -1, ""
+	if len(readings) > 1 {
+		index = slices.IndexFunc(l.all(), func(d Dictionary) bool { _, ok := ranker(d); return ok })
+	}
+	if index >= 0 {
+		rd, _ = ranker(l.all()[index])
+		if before != nil {
+			text = before()
+			before = func() string { return text }
+		}
+	}
+	out := make([]typoFound, len(readings))
+	for i, r := range readings {
+		var ranked []Ranked
+		if rd != nil {
+			// One after another: sweet-server takes twice as long
+			// for three at once.
+			var err error
+			ranked, err = rd.LookupRank(ctx, OkuriNasi, r.reading, "", text)
+			l.keep(prefetchKey{index: index, rank: true, typ: OkuriNasi, word: r.reading, before: text}, ranked, err)
+		}
+		cands := l.lookup(ctx, OkuriNasi, r.reading, before)
+		out[i] = typoFound{r.reading, cands, bestScore(ranked, cands)}
+	}
+	slices.SortStableFunc(out, func(a, b typoFound) int { return cmp.Compare(b.score, a.score) })
+	return out
+}
+
+// bestScore is the highest score that ranked gives to one of cands (-Inf:
+// none). When ranked has no scores at all, it is 0, that of a certain word,
+// if its first is one of cands: sweet-server does not ask its model where its
+// dictionary leaves no doubt.
+func bestScore(ranked []Ranked, cands []string) float64 {
+	has := func(r Ranked) bool {
+		w := candidateWord(normalizeCandidate(r.Candidate))
+		return slices.ContainsFunc(cands, func(c string) bool { return candidateWord(c) == w })
+	}
+	best, scored := math.Inf(-1), false
+	for _, r := range ranked {
+		if math.IsNaN(r.Score) {
+			continue
+		}
+		scored = true
+		if r.Score > best && has(r) {
+			best = r.Score
+		}
+	}
+	if !scored && len(ranked) > 0 && has(ranked[0]) {
+		return 0
+	}
+	return best
 }
 
 // typoLearnedBonus makes a reading learned in the user dictionary as

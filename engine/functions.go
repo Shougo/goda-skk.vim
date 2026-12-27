@@ -475,9 +475,9 @@ func typoCandidates(c *Context, fellBack bool) {
 			pos = 1
 		}
 	}
-	for _, r := range readings {
+	for _, r := range c.lib.lookupTypos(c.ctx, readings, c.before) {
 		var cands []string
-		for _, cand := range c.lib.lookup(c.ctx, OkuriNasi, r.reading, c.before) {
+		for _, cand := range r.cands {
 			// Not again what the Fallback dictionary gave.
 			if !slices.ContainsFunc(s.candidates, func(c string) bool { return candidateWord(c) == candidateWord(cand) }) {
 				cands = append(cands, cand)

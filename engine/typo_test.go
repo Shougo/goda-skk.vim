@@ -2,6 +2,8 @@ package engine
 
 import (
 	"context"
+	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -508,6 +510,62 @@ func TestTypoCorrectionInflected(t *testing.T) {
 		typo := s.p.CompleteTypo(t.Context(), Reading{Kana: typed, Raw: strings.ToLower(strings.TrimSpace(tc.keys))})
 		if first := s.p.TypoFirst(t.Context(), typed, typo); first != (tc.want[0] != typed+"!") {
 			t.Errorf("%q: TypoFirst %v of %v", typed, first, typo)
+		}
+	}
+}
+
+// typoRanker scores the first candidate of the readings by the text before
+// (nil: a server that does not answer).
+type typoRanker struct {
+	memDict
+	scores map[string]map[string]float64
+}
+
+func (d typoRanker) LookupRank(_ context.Context, _ HenkanType, word, _, before string) ([]Ranked, error) {
+	if d.scores == nil {
+		return nil, errors.New("no answer")
+	}
+	s, ok := d.scores[before][word]
+	if !ok {
+		return nil, nil
+	}
+	first := map[string]string{"でんだ": "伝田", "でんわ": "電話"}[word]
+	return []Ranked{{first, s}, {"ほか", math.NaN()}}, nil
+}
+
+// The readings a typo is corrected to, in the order that a dictionary
+// wrapped with Rerank or Blend tells by the text before.
+func TestTypoCorrectionRanked(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "SKK-JISYO.typo")
+	if err := os.WriteFile(path, []byte(typoJisyo+"でんだ /伝田/\nでんわ /電話/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	plain, ranked := []string{"伝田", "電話"}, []string{"電話", "伝田"}
+	nan := math.NaN()
+	for name, tc := range map[string]struct {
+		scores map[string]map[string]float64
+		want   []string
+	}{
+		"no answer":          {nil, plain},
+		"nothing ranked":     {map[string]map[string]float64{}, plain},
+		"scores":             {map[string]map[string]float64{"会社に": {"でんだ": -3, "でんわ": -0.1}}, ranked},
+		"the other text":     {map[string]map[string]float64{"社長の": {"でんだ": -3, "でんわ": -0.1}}, plain},
+		"the first best":     {map[string]map[string]float64{"会社に": {"でんだ": -0.1, "でんわ": -3}}, plain},
+		"only one scored":    {map[string]map[string]float64{"会社に": {"でんわ": -9}}, ranked},
+		"no doubt, no score": {map[string]map[string]float64{"会社に": {"でんだ": -0.1, "でんわ": nan}}, ranked},
+		"no scores":          {map[string]map[string]float64{"会社に": {"でんだ": nan, "でんわ": nan}}, plain},
+	} {
+		for _, d := range []Dictionary{Rerank(typoRanker{scores: tc.scores}, 3), Blend(typoRanker{scores: tc.scores}, 1)} {
+			s := newSim(t, Config{Dictionaries: []Dictionary{NewJisyo(path, "utf-8"), d}, TypoCorrection: true})
+			s.line = "会社に"
+			s.typ("Denea ")
+			if got := s.p.c.state.candidates; !slices.Equal(got, tc.want) {
+				t.Errorf("%s: %q, want %q", name, got, tc.want)
+			}
+			// Each is learned for its own reading.
+			if got, want := s.p.c.state.candidateReading(0), map[string]string{"伝田": "でんだ", "電話": "でんわ"}[tc.want[0]]; got != want {
+				t.Errorf("%s: reading %q, want %q", name, got, want)
+			}
 		}
 	}
 }
