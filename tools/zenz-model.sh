@@ -32,7 +32,9 @@ curl -fsSL -o "$tmp/merges.txt" "$hf/$name/resolve/main/merges.txt"
 
 echo "Installing gguf and tokenizers in $tmp..."
 python3 -m venv "$tmp/venv"
-PIP_DISABLE_PIP_VERSION_CHECK=1 "$tmp/venv/bin/pip" install -q gguf tokenizers
+# tokenizers 1.0 has no BPE.from_file, which makes tokenizer.json below.
+PIP_DISABLE_PIP_VERSION_CHECK=1 "$tmp/venv/bin/pip" install -q \
+	gguf "tokenizers<1"
 
 mkdir -p "$dir"
 "$tmp/venv/bin/gguf-new-metadata" --pre-tokenizer default --force \
