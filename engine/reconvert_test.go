@@ -29,7 +29,7 @@ func TestConversionAt(t *testing.T) {
 		{2, 2, len("あ"), "あ漢字の感じだ", nil},
 		{1, 2, len("い"), "い漢字の感じだ", nil},
 	} {
-		if _, got := l.conversionAt(tc.bufnr, tc.lnum, tc.col, tc.line); got != tc.want {
+		if _, got := l.conversionAt(tc.bufnr, tc.lnum, tc.col, tc.col+1, tc.line); got != tc.want {
 			t.Errorf("%d %d %d %q: %v, want %v", tc.bufnr, tc.lnum, tc.col, tc.line, got, tc.want)
 		}
 	}

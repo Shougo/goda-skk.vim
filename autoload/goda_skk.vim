@@ -519,8 +519,9 @@ function! goda_skk#reconvert() abort
   call s:insert_at(r.end, 'reconvert', string(r.id))
 endfunction
 
-" Reconversion (Visual mode, characters of a line): a conversion the
-" selection is in, as goda_skk#reconvert(); or kana, converted as if typed.
+" Reconversion (Visual mode, characters of a line): a word of a phrase
+" converted whole, alone; a conversion the selection is in, as
+" goda_skk#reconvert(); or kana, converted as if typed.
 function! goda_skk#reconvert_selection() abort
   if !goda#is_running('skk')
     return
@@ -538,7 +539,11 @@ function! goda_skk#reconvert_selection() abort
   let end = c2 - 1 + len(matchstr(line, '.', c2 - 1))
   let r = goda#request('skk', 'reconvertRange', bufnr('%'), lnum,
         \ c1 - 1, end, line)
-  if has_key(r, 'id')
+  if has_key(r, 'part')
+    call setline(lnum, strpart(line, 0, r.start) . strpart(line, r.end))
+    call cursor(lnum, r.start + 1)
+    call s:insert_at(r.start, 'reconvertPart', r.part)
+  elseif has_key(r, 'id')
     call cursor(lnum, c1)
     call s:insert_at(r.end, 'reconvert', string(r.id))
   elseif has_key(r, 'kana')
@@ -551,8 +556,8 @@ function! goda_skk#reconvert_selection() abort
 endfunction
 
 " Insert mode at the byte {col} (0-based) of the line, the input method
-" enabled, and the function {func} of the plugin with {arg}. The keys go
-" before what is typed after the mapping.
+" enabled, and the function {func} of the plugin with {arg}, or a list of
+" them. The keys go before what is typed after the mapping.
 function! s:insert_at(col, func, arg) abort
   let keys = 'A'
   if a:col < len(getline('.'))
@@ -560,8 +565,8 @@ function! s:insert_at(col, func, arg) abort
     let keys = 'i'
   endif
   call feedkeys(keys . "\<Cmd>call goda_skk#handle('enable')\<CR>"
-        \ . printf("\<Cmd>call goda_skk#handle(%s, [%s])\<CR>",
-        \   string(a:func), string(a:arg)), 'ni')
+        \ . printf("\<Cmd>call goda_skk#handle(%s, %s)\<CR>",
+        \   string(a:func), string(type(a:arg) == v:t_list ? a:arg : [a:arg])), 'ni')
 endfunction
 
 " <Tab> completes the word being registered in the pre-edit (registerTab of

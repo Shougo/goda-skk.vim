@@ -714,10 +714,13 @@ func kakutei(c *Context) {
 		// What kakuteiUndo needs to take it back; and a conversion that
 		// kakuteiUndo took back puts the cursor back where it was.
 		c.recordKakutei(ret, snapshot)
+		c.replacePart(ret)
 		c.undo.restore = c.usePointRestore(ret)
 	case stateInput:
 		kakuteiFeed(c)
-		c.kakutei(s.converter.apply(s.henkanFeed + s.okuriFeed + s.feed))
+		ret := s.converter.apply(s.henkanFeed + s.okuriFeed + s.feed)
+		c.kakutei(ret)
+		c.replacePart(ret)
 	}
 	c.resetState(true, true)
 }

@@ -153,7 +153,7 @@ func (p *Plugin) reconvertAt(_ context.Context, _ sdk.Host, args []any) (any, er
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	i, r := p.lib.conversionAt(bufnr, lnum, col, line)
+	i, r := p.lib.conversionAt(bufnr, lnum, col, col+1, line)
 	if r == nil {
 		return map[string]any{}, nil
 	}
@@ -162,9 +162,11 @@ func (p *Plugin) reconvertAt(_ context.Context, _ sdk.Host, args []any) (any, er
 
 // reconvertRange finds what the selection of Visual mode reconverts (args:
 // bufnr, lnum, its start and end bytes, 0-based, the end after it, and the
-// line): a conversion it is in, as reconvertAt; or, for kana only, its
+// line): a word of a phrase converted whole ({"part": its index and reading,
+// for the function "reconvertPart", "start" and "end": its bytes, which that
+// replaces); the conversion it is in, as reconvertAt; or, for kana only, its
 // reading ({"kana": the hiragana}, for the function "convertKana"); or {}.
-func (p *Plugin) reconvertRange(_ context.Context, _ sdk.Host, args []any) (any, error) {
+func (p *Plugin) reconvertRange(ctx context.Context, _ sdk.Host, args []any) (any, error) {
 	var bufnr, lnum, start, end int
 	var line string
 	if err := sdk.DecodeArgs(args, &bufnr, &lnum, &start, &end, &line); err != nil {
@@ -175,7 +177,13 @@ func (p *Plugin) reconvertRange(_ context.Context, _ sdk.Host, args []any) (any,
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if i, r := p.lib.conversionAt(bufnr, lnum, start, line); r != nil && end <= len(r.bufferText) {
+	if i, r := p.lib.conversionAt(bufnr, lnum, start, end, line); r != nil {
+		if w, ok := p.lib.partOfConversion(ctx, r, start-r.start(), end-r.start()); ok {
+			return map[string]any{
+				"part":  []string{strconv.Itoa(i), strconv.Itoa(w.start), strconv.Itoa(w.end), w.reading, w.okuri},
+				"start": r.start() + w.start, "end": r.start() + w.end,
+			}, nil
+		}
 		return map[string]any{"id": i, "end": len(r.bufferText)}, nil
 	}
 	if kana, ok := toHiragana(line[start:end]); ok {
@@ -473,7 +481,7 @@ func (p *Plugin) switchEnabled(ctx context.Context, h sdk.Host, fn string, keys 
 	return "handleKey", Result{}, false
 }
 
-// runEdit runs "convertKana" and "reconvert", which edit the text typed:
+// runEdit runs "convertKana", "reconvert" and "reconvertPart", which edit the text typed:
 // ok is whether fn is one of them.
 func (p *Plugin) runEdit(fn string, keys []string) (_ Result, ok bool) {
 	c := p.c
@@ -488,6 +496,13 @@ func (p *Plugin) runEdit(fn string, keys []string) (_ Result, ok bool) {
 			i, _ = strconv.Atoi(keys[0])
 		}
 		reconvert(c, i)
+	case "reconvertPart":
+		if len(keys) == 5 {
+			i, _ := strconv.Atoi(keys[0])
+			start, _ := strconv.Atoi(keys[1])
+			end, _ := strconv.Atoi(keys[2])
+			reconvertPart(c, i, phrasePart{start, end, keys[3], keys[4]})
+		}
 	default:
 		return Result{}, false
 	}

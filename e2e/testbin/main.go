@@ -32,7 +32,8 @@ func main() {
 }
 
 // contextDict converts "ぶんみゃく", "もじ" and "けんさく" to the text before
-// them, in brackets (each test its own: a conversion confirmed is learned).
+// them, in brackets (each test its own: a conversion confirmed is learned),
+// and a phrase as a server does.
 type contextDict struct{}
 
 func (contextDict) Lookup(context.Context, engine.HenkanType, string) ([]string, error) {
@@ -40,6 +41,9 @@ func (contextDict) Lookup(context.Context, engine.HenkanType, string) ([]string,
 }
 
 func (contextDict) LookupContext(_ context.Context, typ engine.HenkanType, word, before string) ([]string, error) {
+	if word == "きじのげんこうをおくる" {
+		return []string{"記事の現行を贈る"}, nil
+	}
 	if typ != engine.OkuriNasi || (word != "ぶんみゃく" && word != "もじ" && word != "けんさく") {
 		return nil, nil
 	}

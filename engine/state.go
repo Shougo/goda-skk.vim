@@ -106,6 +106,9 @@ type state struct {
 	auto                  bool
 	autoReading, autoFeed string
 	autoDeclined          string
+	// part: what is converted replaces a word of a conversion before
+	// (reconvertPart).
+	part *partFix
 }
 
 // reset puts the state back to direct input, keeping the converter and the

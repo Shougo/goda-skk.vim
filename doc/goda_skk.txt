@@ -167,8 +167,14 @@ method is enabled.
 		the latest conversions confirmed in insert mode (64) in the
 		buffer, at its line, what is before it in the line as it was
 		then (a line added above loses it).
-		Visual mode (characters of a line): the conversion the
-		selection is in, as in Normal mode; or kana (hiragana, or
+		Visual mode (characters of a line): in a phrase converted
+		whole (by a server, say), only the word selected: its reading
+		is found in that of the phrase, and its candidates are those
+		of the word typed alone, the one replaced second.  Selecting
+		its kanji is enough ("書" of 書いた): its okurigana goes with
+		them, and the kana around are left out.  Then another word of
+		the phrase can be chosen again too.  Otherwise the conversion
+		the selection is in, as in Normal mode; or kana (hiragana, or
 		katakana read as hiragana), deleted and converted as if typed
 		in the henkan mode. >vim
 			nmap <C-j> <Plug>(goda-skk-reconvert)

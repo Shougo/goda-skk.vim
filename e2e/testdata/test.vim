@@ -163,6 +163,16 @@ function! s:run() abort
   call setline(1, 'ヘンカンキ')
   call feedkeys("0v$\<F3> \<C-j>\<Esc>", 'xt')
   call s:check('reconvert katakana', getline(1), '変換機')
+  " A word of a phrase converted whole, then another.
+  %delete _
+  call feedkeys("ix\<C-j>Kijinogenkouwookuru \<C-j>da\<Esc>", 'xt')
+  call s:check('phrase', getline(1), 'x記事の現行を贈るだ')
+  call cursor(1, strlen('x記事の') + 1)
+  call feedkeys("vl\<F3>\<C-j>\<Esc>", 'xt')
+  call s:check('reconvert a word', getline(1), 'x記事の原稿を贈るだ')
+  call cursor(1, strlen('x記事の原稿を') + 1)
+  call feedkeys("v\<F3>\<C-j>\<Esc>", 'xt')
+  call s:check('reconvert another word', getline(1), 'x記事の原稿を送るだ')
   call setline(1, 'abc')
   call feedkeys("0vl\<F3>\<Esc>", 'xt')
   call s:check('reconvert nothing selected', [getline(1), mode()], ['abc', 'n'])

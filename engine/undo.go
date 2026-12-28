@@ -28,6 +28,9 @@ type kakuteiRecord struct {
 	tail string
 }
 
+// start is the byte of the line where the conversion starts.
+func (r *kakuteiRecord) start() int { return len(r.bufferText) - len(r.kakutei) }
+
 // rememberedPoint is where the cursor was when kakuteiUndo moved it back to
 // the conversion; bytes the length of what was taken back.
 type rememberedPoint struct {
@@ -131,13 +134,12 @@ func (l *library) rememberConversion(r *kakuteiRecord) {
 }
 
 // conversionAt returns the latest conversion of the buffer bufnr whose text
-// is under the byte col (0-based) of its line lnum, as it was confirmed:
-// what is before it is still there.
-func (l *library) conversionAt(bufnr, lnum, col int, line string) (int, *kakuteiRecord) {
+// the bytes from start to end (0-based) of its line lnum are in, as it was
+// confirmed: what is before it is still there.
+func (l *library) conversionAt(bufnr, lnum, start, end int, line string) (int, *kakuteiRecord) {
 	for i, r := range slices.Backward(l.conversions) {
-		start := len(r.bufferText) - len(r.kakutei)
 		if r.bufnr == bufnr && r.lnum == lnum && strings.HasPrefix(line, r.bufferText) &&
-			col >= start && col < len(r.bufferText) {
+			start >= r.start() && end <= len(r.bufferText) {
 			return i, r
 		}
 	}
