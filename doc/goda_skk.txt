@@ -99,9 +99,10 @@ and in terminal jobs:
 Then, in insert mode, <C-j> enables it and you type as in SKK: "aiueo"
 types あいうえお, an upper-case letter starts a conversion ("Kanji" types
 ▽かんじ), <Space> converts (▼漢字) and goes to the next candidate, "x" back
-to the previous one, <C-j> confirms, and an upper-case letter in the reading
-starts the okurigana ("OkuRi" converts to ▼送り).  After the fourth
-candidate, the rest is listed in a popup: choose with "asdfjkl".
+to the previous one, <C-h> back to the reading from any candidate (to fix a
+typo), <C-j> confirms, and an upper-case letter in the reading starts the
+okurigana ("OkuRi" converts to ▼送り).  After the fourth candidate, the rest
+is listed in a popup: choose with "asdfjkl".
 
 "q" switches between hiragana and katakana, <C-q> to half-width katakana,
 "L" to full-width alphanumerics, "/" to abbrev (a reading in ASCII), and "l"
@@ -572,8 +573,8 @@ TypoFile		With TypoCorrection, a file of JSON Lines that keeps
 			the typos fixed by typing again (default:
 			UserDictionary with ".typo"; "-" for none).  A
 			conversion given up (<C-g>, back to the reading with
-			"x", or <BS> on one of AutoHenkanDelay, or confirmed
-			and deleted at once with <BS>, with up to 3
+			"x" or <C-h>, or <BS> on one of AutoHenkanDelay, or
+			confirmed and deleted at once with <BS>, with up to 3
 			characters typed after it: "wo" confirms 秀英 and
 			types を),
 			then a reading a key or two off converted
@@ -1544,6 +1545,15 @@ henkanForward	The next candidate (<Space>).
 
 henkanBackward	The previous candidate ("x").
 
+backToReading	Back to the reading from any candidate (<C-h>), to fix it
+		and convert again.  <BS> confirms and deletes a character; to
+		have it go back too: >go
+			Keymaps: map[string]map[string]string{
+				"henkan": {"<BS>": "backToReading"},
+			},
+<		And for <C-h> to confirm and delete as <BS> does, map it to
+		"henkanInput".
+
 henkanInput	A key while choosing: confirm and type it.
 
 henkanPoint	Start a reading (";").
@@ -1589,7 +1599,7 @@ is typed and it (a rule "z " after "z", before <Space> henkanFirst).
 <Space> converts by the keymap, not by a rule of the kana table: a rule of
 <Space> applies where nothing is converted (" " to "　" types a full-width
 space after a confirmed text, and <Space> still converts a reading).
-	henkan:	<C-g> cancel, <CR> newline, <C-j> kakutei,
+	henkan:	<C-g> cancel, <C-h> backToReading, <CR> newline, <C-j> kakutei,
 		<Space> henkanForward, x henkanBackward, X purgeCandidate,
 		> suffix
 

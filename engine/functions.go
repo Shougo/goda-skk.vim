@@ -21,6 +21,7 @@ func init() {
 		// Confirming.
 		"kakutei":        kakuteiKey,
 		"newline":        newline,
+		"backToReading":  backToReading,
 		"cancel":         cancel,
 		"purgeCandidate": purgeCandidate,
 		"pin":            pin,
@@ -421,8 +422,9 @@ func backFromAutoHenkan(c *Context, key string) (done bool) {
 	}
 	// <Tab>: Vim maps it only meanwhile (Result.AutoHenkan), for the
 	// completion of the reading.
+	fn, mapped := c.keymaps["henkan"].keys[key]
 	back := key == "<tab>" || c.keymaps["input"].keys[key] == "deleteChar"
-	if _, mapped := c.keymaps["henkan"].keys[key]; mapped || !back {
+	if fn != "backToReading" && (mapped || !back) {
 		return false
 	}
 	// Given up, as by "x": a reading typed again a key or two off learns
@@ -582,6 +584,19 @@ func henkanBackward(c *Context, _ string) {
 	if s.index >= *c.cfg.ShowCandidatesCount {
 		showCandidates(c)
 	}
+}
+
+// backToReading goes back from the conversion to its reading, whichever
+// candidate is shown (<C-h>): to fix a typo noticed once converted.
+func backToReading(c *Context, _ string) {
+	s := &c.state
+	if s.kind != stateHenkan {
+		return
+	}
+	c.giveUpTypoAttempt()
+	s.kind = stateInput
+	// Not converted again by Config.AutoHenkanDelay until it changes.
+	s.autoDeclined = s.autoKey()
 }
 
 // showCandidates lists the page of candidates from the current one, with

@@ -289,3 +289,17 @@ func TestAutoHenkanAdjective(t *testing.T) {
 		t.Errorf("after <Space>: line %q", s.line)
 	}
 }
+
+// <C-h> on a conversion of <Space>: the timer does not convert the reading
+// again until it changes.
+func TestAutoHenkanBackToReading(t *testing.T) {
+	s := newSim(t, Config{AutoHenkanDelay: 300})
+	s.typ("Kanji <c-h>")
+	if got := s.preedit(); got != "▽かんじ" || s.res.AutoHenkan != 0 {
+		t.Fatalf("%q, AutoHenkan %d", got, s.res.AutoHenkan)
+	}
+	s.typ("<c-h>ji")
+	if got := s.preedit(); got != "▽かんじ" || s.res.AutoHenkan != 300 {
+		t.Errorf("typed again: %q, AutoHenkan %d", got, s.res.AutoHenkan)
+	}
+}

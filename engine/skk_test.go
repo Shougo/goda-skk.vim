@@ -557,6 +557,42 @@ func TestCancel(t *testing.T) {
 	}
 }
 
+// <C-h> goes back to the reading from any candidate, to fix it.
+func TestBackToReading(t *testing.T) {
+	for _, tc := range []struct{ name, keys, want string }{
+		{"first candidate", "Kanji <c-h>", "▽かんじ"},
+		{"second candidate", "Kanji  <c-h>", "▽かんじ"},
+		{"list", "Kanji     <c-h>", "▽かんじ"},
+		{"n typed last", "Henkan <c-h>", "▽へんかん"},
+		{"okurigana", "OkuRi<c-h>", "▽おく*り"},
+		{"typed on", "Kanji <c-h><c-h>ki", "▽かんき"},
+		{"converted again", "Kanji <c-h><c-h>ji  ", "▼感じ"},
+		{"okurigana typed again", "OkuRa<c-h><c-h>ri", "▼送り"},
+	} {
+		s := newSim(t, Config{})
+		s.typ(tc.keys)
+		if got := s.preedit(); got != tc.want || s.line != tc.want || len(s.res.Popup) > 0 {
+			t.Errorf("%s: %q, line %q, popup %q, want %q", tc.name, got, s.line, s.res.Popup, tc.want)
+		}
+	}
+
+	// <BS> confirms and deletes, and so does <C-h> as henkanInput.
+	s := newSim(t, Config{Keymaps: map[string]map[string]string{"henkan": {"<C-h>": "henkanInput"}}})
+	for _, key := range []string{"<bs>", "<c-h>"} {
+		s.line = ""
+		s.typ("Kanji " + key)
+		if s.preedit() != "" || s.line != "漢" {
+			t.Errorf("%s: %q, line %q", key, s.preedit(), s.line)
+		}
+	}
+	// <BS> goes back when mapped so.
+	s = newSim(t, Config{Keymaps: map[string]map[string]string{"henkan": {"<BS>": "backToReading"}}})
+	s.typ("Kanji <bs>")
+	if got := s.preedit(); got != "▽かんじ" {
+		t.Errorf("<BS> mapped: %q", got)
+	}
+}
+
 // ShowCandidatesCount 0: the list from the first candidate, as
 // skkeleton's showCandidatesCount: 0.
 func TestShowCandidatesCountZero(t *testing.T) {

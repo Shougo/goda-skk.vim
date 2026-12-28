@@ -31,6 +31,7 @@ func defaultKeymaps() map[string]keymap {
 		}},
 		"henkan": {def: "henkanInput", keys: map[string]string{
 			"<c-g>":   "cancel",
+			"<c-h>":   "backToReading",
 			"<cr>":    "newline",
 			"<c-j>":   "kakutei",
 			"<space>": "henkanForward",
