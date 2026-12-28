@@ -140,8 +140,13 @@ type response struct {
 // complete asks the model for the conversion of reading after before, of
 // length bytes at most, with more fields of the request.
 func (d *Dictionary) complete(ctx context.Context, reading, before string, length int, more map[string]any) (r response, ok bool, err error) {
+	return d.request(ctx, d.p.Prompt(reading, d.context(before)), length, more)
+}
+
+// request asks the model for what comes after prompt, as complete.
+func (d *Dictionary) request(ctx context.Context, prompt string, length int, more map[string]any) (r response, ok bool, err error) {
 	fields := map[string]any{
-		"prompt":      d.p.Prompt(reading, d.context(before)),
+		"prompt":      prompt,
 		"temperature": 0,
 		// A token has a byte or more, and that of the end none.
 		"n_predict": length + 1,
@@ -212,6 +217,59 @@ func (d *Dictionary) RankCandidates(ctx context.Context, typ engine.HenkanType, 
 	}
 	slices.SortStableFunc(out, func(a, b engine.Ranked) int { return cmp.Compare(b.Score, a.Score) })
 	return out, nil
+}
+
+// textWeight is that of the text of a reading in RankReadings: it is there
+// to be converted again, often as it is wrong (現行 for 原稿), and says little
+// of the reading then. With weight 1, the first reading was right for 67% of
+// the wrong words, with 0.25 for 86%, and for as many of the right ones.
+const textWeight = 0.25
+
+// RankReadings scores readings of text by the log probability that the model
+// gives, after before, to each reading with after, the reading of what comes
+// next, and then to text: it writes both, a request for each reading.
+func (d *Dictionary) RankReadings(ctx context.Context, before, text string, readings []string, after string) ([]float64, error) {
+	if text == "" || strings.ContainsFunc(text+after, unwritable) {
+		return nil, nil
+	}
+	out := make([]float64, len(readings))
+	for i, reading := range readings {
+		// The prompt up to the reading, and the rest of it, which the
+		// model writes here.
+		prompt := d.p.Prompt(reading+after, d.context(before))
+		n := commonPrefix(prompt, d.p.Prompt("", d.context(before)))
+		written := prompt[n:] + text
+		r, ok, err := d.request(ctx, prompt[:n], len(written), map[string]any{
+			"grammar": "root ::= " + quote(written),
+			"n_probs": 1,
+		})
+		if !ok || len(r.Steps) == 0 {
+			return nil, err
+		}
+		at := 0
+		for _, s := range r.Steps {
+			switch {
+			case len(s.Bytes) == 0: // the end
+			case at < len(written)-len(text):
+				out[i] += s.Logprob
+			default:
+				out[i] += textWeight * s.Logprob
+			}
+			at += len(s.Bytes)
+		}
+	}
+	return out, nil
+}
+
+// commonPrefix is the length of what a and b both begin with, in whole
+// characters.
+func commonPrefix(a, b string) int {
+	for i, r := range a {
+		if !strings.HasPrefix(b[min(i, len(b)):], string(r)) {
+			return i
+		}
+	}
+	return len(a)
 }
 
 // score is the log probability of text by steps, up to the token where it
@@ -308,6 +366,7 @@ func (d *Dictionary) CompleteContext(ctx context.Context, reading, before string
 
 var (
 	_ engine.CandidateRanker   = (*Dictionary)(nil)
+	_ engine.ReadingRanker     = (*Dictionary)(nil)
 	_ engine.ContextDictionary = (*Dictionary)(nil)
 	_ engine.ContextCompleter  = (*Dictionary)(nil)
 )

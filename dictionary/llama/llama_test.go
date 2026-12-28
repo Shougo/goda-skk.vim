@@ -172,3 +172,36 @@ func TestError(t *testing.T) {
 		t.Error("lookup: no error")
 	}
 }
+
+func TestRankReadings(t *testing.T) {
+	var asked []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var got map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Error(err)
+		}
+		asked = append(asked, got)
+		// The reading, with what comes after it, and the text.
+		json.NewEncoder(w).Encode(map[string]any{"completion_probabilities": []any{
+			at(prob("イチ", -1)), at(prob("バデ", -float64(len(asked)))), at(prob("\uEE01", -0.5)),
+			at(prob("市", -4)), at(prob("場", -8)), at(prob("", -100)),
+		}})
+	}))
+	t.Cleanup(srv.Close)
+	d := New(Params{URL: srv.URL})
+	scores, err := d.RankReadings(t.Context(), "魚の", "市場", []string{"いちば", "しじょ"}, "で")
+	if err != nil || !slices.Equal(scores, []float64{-2.5 - 12*textWeight, -3.5 - 12*textWeight}) {
+		t.Errorf("scores %v %v", scores, err)
+	}
+	if len(asked) != 2 {
+		t.Fatalf("asked %d times", len(asked))
+	}
+	if p, g := asked[0]["prompt"], asked[0]["grammar"]; p != "\uEE02魚の\uEE00" || g != "root ::= \"イチバデ\uEE01市場\"" {
+		t.Errorf("prompt %q, grammar %q", p, g)
+	}
+	// Down: an error, for the order of the dictionaries.
+	srv.Close()
+	if scores, err := d.RankReadings(t.Context(), "", "市場", []string{"いちば", "しじょう"}, ""); scores != nil || err == nil {
+		t.Errorf("down: %v %v", scores, err)
+	}
+}

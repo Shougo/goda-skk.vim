@@ -171,7 +171,7 @@ func (p *Plugin) reconvertAt(ctx context.Context, _ sdk.Host, args []any) (any, 
 // replaces); the conversion it is in, as reconvertAt; or, for kana only, its
 // reading ({"kana": the hiragana}, for the function "convertKana"); or
 // another text with the readings that the dictionaries have for it ({"text":
-// it, its okurigana and its readings, for the function "reconvertText",
+// it, its okurigana, the reading of what is after it, and its readings, for the function "reconvertText",
 // "start" and "end": its bytes, which that replaces}); or {}.
 func (p *Plugin) reconvertRange(ctx context.Context, _ sdk.Host, args []any) (any, error) {
 	var bufnr, lnum, start, end int
@@ -207,7 +207,7 @@ func (p *Plugin) reconvertText(ctx context.Context, line string, start, end int)
 		return map[string]any{}
 	}
 	return map[string]any{
-		"text":  append([]string{line[t.start:t.end], t.okuri}, t.readings...),
+		"text":  append([]string{line[t.start:t.end], t.okuri, t.after}, t.readings...),
 		"start": t.start, "end": t.end,
 	}
 }
@@ -517,8 +517,8 @@ func (p *Plugin) runEdit(fn string, keys []string) (_ Result, ok bool) {
 		}
 		reconvert(c, i)
 	case "reconvertText":
-		if len(keys) > 2 {
-			reconvertText(c, keys[0], keys[1], keys[2:])
+		if len(keys) > 3 {
+			reconvertText(c, keys[0], textReadings{okuri: keys[1], after: keys[2], readings: keys[3:]})
 		}
 	case "reconvertPart":
 		if len(keys) == 5 {

@@ -1,6 +1,9 @@
 package engine
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -95,25 +98,25 @@ func TestWordAt(t *testing.T) {
 func TestReconvertText(t *testing.T) {
 	s := newSim(t, Config{Dictionaries: []Dictionary{reverseDict(t)}, TypoCorrection: true})
 	s.line = "この市場は"
-	if kind := s.reselect("市場"); kind != "text" || s.preedit() != "▼史上" {
+	if kind := s.reselect("市場"); kind != "text" || s.preedit() != "▼一場" {
 		t.Fatalf("text: %s %q", kind, s.preedit())
 	}
-	if !slices.Equal(s.res.Popup, []string{"→しじょう"}) {
+	if !slices.Equal(s.res.Popup, []string{"→いちば"}) {
 		t.Errorf("reading: %q", s.res.Popup)
 	}
 	// Of the other reading, learned for it, and no typo fixed.
 	s.typ("  ")
-	if s.preedit() != "▼一場" || !slices.Equal(s.res.Popup, []string{"→いちば"}) {
+	if s.preedit() != "▼史上" || !slices.Equal(s.res.Popup, []string{"→しじょう"}) {
 		t.Errorf("another: %q %q", s.preedit(), s.res.Popup)
 	}
 	s.typ("<c-j>")
-	if got := s.line + s.after; got != "この一場は" {
+	if got := s.line + s.after; got != "この史上は" {
 		t.Errorf("confirmed: %q", got)
 	}
-	if cs, _ := s.p.lib.user.Lookup(t.Context(), OkuriNasi, "いちば"); len(cs) != 1 || cs[0] != "一場" {
+	if cs, _ := s.p.lib.user.Lookup(t.Context(), OkuriNasi, "しじょう"); len(cs) != 1 || cs[0] != "史上" {
 		t.Errorf("learned: %q", cs)
 	}
-	if _, ok := s.p.lib.typoFixes.find("しじょう"); ok {
+	if _, ok := s.p.lib.typoFixes.find("いちば"); ok {
 		t.Error("a typo was learned")
 	}
 
@@ -138,5 +141,52 @@ func TestReconvertText(t *testing.T) {
 	}
 	if cs, _ := s.p.lib.user.Lookup(t.Context(), OkuriNasi, "かくさんばん"); len(cs) != 1 {
 		t.Errorf("registered: %q", cs)
+	}
+}
+
+// readingRanker scores readings by scores, and keeps what it was asked.
+type readingRanker struct {
+	memDict
+	scores map[string]float64
+	asked  *string
+}
+
+func (r readingRanker) RankReadings(_ context.Context, before, text string, readings []string, after string) ([]float64, error) {
+	*r.asked = fmt.Sprintf("%s[%s]%s %v", before, text, after, readings)
+	if r.scores == nil {
+		return nil, errors.New("down")
+	}
+	var out []float64
+	for _, reading := range readings {
+		out = append(out, r.scores[reading])
+	}
+	return out, nil
+}
+
+func TestReconvertTextByContext(t *testing.T) {
+	for _, tc := range []struct {
+		name, line, text string
+		scores           map[string]float64
+		want, asked      string
+	}{
+		{"another reading", "株の市場は会", "市場", map[string]float64{"いちば": -9, "しじょう": -5}, "▼史上",
+			"株の[市場]はかい [いちば しじょう]"},
+		// Not surer than the order of the dictionaries.
+		{"about as likely", "この市場、会", "市場", map[string]float64{"いちば": -6, "しじょう": -5}, "▼一場",
+			"この[市場] [いちば しじょう]"},
+		{"okurigana", "会を行った", "行", map[string]float64{"おこなった": -9, "いった": -1}, "▼言った",
+			"会を[行った] [おこなった いった]"},
+		{"down", "この市場", "市場", nil, "▼一場", "この[市場] [いちば しじょう]"},
+		// One reading: nothing to ask.
+		{"one reading", "この投稿", "投稿", map[string]float64{}, "▼投降", ""},
+	} {
+		asked := ""
+		s := newSim(t, Config{Dictionaries: []Dictionary{
+			reverseDict(t), Fallback(readingRanker{scores: tc.scores, asked: &asked})}})
+		s.line = tc.line
+		s.reselect(tc.text)
+		if s.preedit() != tc.want || asked != tc.asked {
+			t.Errorf("%s: %q, asked %q", tc.name, s.preedit(), asked)
+		}
 	}
 }

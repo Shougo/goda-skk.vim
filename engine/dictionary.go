@@ -100,6 +100,17 @@ type Scorer interface {
 	Score(ctx context.Context, typ HenkanType, word, okuri, before string, candidates []string) ([]float64, error)
 }
 
+// ReadingRanker is a dictionary that tells which reading a text has where it
+// is (dictionary/llama: 市場 is いちば after "魚の", しじょう after "株式"),
+// for the reconversion of a text with several (reconvertText): RankReadings
+// returns the score of each of readings, higher for a more likely one, in
+// natural logarithms, or none (nil) when it cannot tell. after is the reading
+// of the text after it ("": unknown).
+type ReadingRanker interface {
+	Dictionary
+	RankReadings(ctx context.Context, before, text string, readings []string, after string) ([]float64, error)
+}
+
 // Ranked is a candidate of a RankDictionary and its score, higher for a
 // more likely one (NaN: unknown).
 type Ranked struct {

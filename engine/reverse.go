@@ -16,6 +16,11 @@ const (
 	maxReverseWord = 12
 	// maxReadings is how many readings of a text are converted.
 	maxReadings = 4
+	// maxAfterText is how many characters after a text choose its reading.
+	maxAfterText = 8
+	// readingRank is what each place down the readings, the likeliest by
+	// the dictionaries first, takes from the score of a ReadingRanker.
+	readingRank = 2
 )
 
 // textReadings is a text with the readings it may have, the likeliest
@@ -26,6 +31,9 @@ type textReadings struct {
 	start, end int
 	okuri      string
 	readings   []string
+	// after is the likeliest reading of the text after it, up to a
+	// punctuation mark ("": unknown), to choose one of several by.
+	after string
 }
 
 // textParticles are what follows a noun, not a verb written with its first
@@ -93,7 +101,7 @@ func (j *jisyo) reverse(words map[string]bool, found func(string, wordReading)) 
 // the entries of the dictionary files and the user dictionary that have its
 // words. Kana around are left out, and the okurigana after goes with it. It
 // reports false when they do not have them.
-func (l *library) readingsOf(ctx context.Context, line string, start, end int) (textReadings, bool) {
+func (l *library) readingsOf(ctx context.Context, line string, start, end int) (t textReadings, found bool) {
 	selected := line[start:end]
 	trimmed := strings.TrimLeftFunc(selected, isHiragana)
 	start += len(selected) - len(trimmed)
@@ -103,8 +111,14 @@ func (l *library) readingsOf(ctx context.Context, line string, start, end int) (
 	if len(runes) == 0 || len(runes) > maxReverseText || !strings.ContainsFunc(text, isKanji) {
 		return textReadings{}, false
 	}
-	entries := l.reverseWords(ctx, runes)
 	next := []rune(line[end:])
+	// Read together: the entries are read through once.
+	entries := l.reverseWords(ctx, slices.Concat(runes, next[:min(len(next), maxAfterText)]))
+	defer func() {
+		if found && len(t.readings) > 1 {
+			t.after = readAfter([]rune(line[t.end:]), entries)
+		}
+	}()
 	var okuri []string
 	okuriCost := 0
 	if len(next) > 0 {
@@ -120,9 +134,53 @@ func (l *library) readingsOf(ctx context.Context, line string, start, end int) (
 			n = 2
 		}
 		o := string(next[:n])
-		return textReadings{start, end + len(o), o, okuri}, true
+		return textReadings{start: start, end: end + len(o), okuri: o, readings: okuri}, true
 	}
-	return textReadings{start, end, "", nasi}, len(nasi) > 0
+	return textReadings{start: start, end: end, readings: nasi}, len(nasi) > 0
+}
+
+// readAfter is the reading of the start of text, up to a character that is neither kana nor
+// kanji (maxAfterText at most), that entries can read.
+func readAfter(text []rune, entries map[string][]wordReading) string {
+	n := slices.IndexFunc(text, func(r rune) bool { return !isKanji(r) && !isHiragana(hiraganaOf(r)) })
+	if n < 0 {
+		n = len(text)
+	}
+	for n = min(n, maxAfterText); n > 0; n-- {
+		if readings, _ := readText(text[:n], 0, entries); len(readings) > 0 {
+			return readings[0]
+		}
+	}
+	return ""
+}
+
+// rankReadings orders the readings of text (which ends with its okurigana) by the text
+// around it, as the first ReadingRanker of the dictionaries tells.
+func (l *library) rankReadings(ctx context.Context, before func() string, text string, t textReadings) []string {
+	if len(t.readings) < 2 {
+		return t.readings
+	}
+	for _, d := range l.all() {
+		d, opt := unwrap(d)
+		rr, ok := d.(ReadingRanker)
+		if !ok || skipped(d, opt) {
+			continue
+		}
+		readings := make([]string, len(t.readings))
+		for i, r := range t.readings {
+			readings[i] = r + t.okuri
+		}
+		scores, err := rr.RankReadings(ctx, before(), text, readings, t.after)
+		l.report(err)
+		if len(scores) != len(readings) {
+			return t.readings
+		}
+		for i := range scores {
+			scores[i] -= readingRank * float64(i)
+		}
+		return sortByScore(t.readings, scores)
+	}
+	return t.readings
 }
 
 // isSahen reports whether text before okuri is the noun of a suru-verb
@@ -168,13 +226,14 @@ func (l *library) wordAt(ctx context.Context, line string, col int) (start, end 
 }
 
 // reconvertText converts text, which Vim deleted, as if one of readings had
-// been typed, with okuri: the candidates of each in turn, each with its
-// reading. text itself is not first.
-func reconvertText(c *Context, text, okuri string, readings []string) {
+// been typed, with its okurigana: the candidates of each in turn, each with
+// its reading. text itself is second.
+func reconvertText(c *Context, text string, t textReadings) {
 	s := &c.state
-	if len(readings) == 0 || s.typed() {
+	if len(t.readings) == 0 || s.typed() {
 		return
 	}
+	okuri, readings := t.okuri, c.lib.rankReadings(c.ctx, c.before, text, t)
 	s.mode, s.henkanFeed = modeOkuriNasi, readings[0]
 	if okuri != "" {
 		s.mode, s.okuriFeed = modeOkuriAri, okuri
@@ -184,32 +243,39 @@ func reconvertText(c *Context, text, okuri string, readings []string) {
 	s.word = okuriWord(readings[0], okuri)
 	s.candidates, s.readings = nil, nil
 	typ := s.mode.henkanType()
+	add := func(at, reading int, cand string) {
+		if len(readings) == 1 {
+			s.candidates = slices.Insert(s.candidates, at, cand)
+		} else {
+			s.insertCandidates(at, okuriWord(readings[reading], okuri), []string{cand})
+		}
+	}
 	found := make([][]string, len(readings))
 	longest := 0
+	// The text itself is second, after the first of the other candidates
+	// of the likeliest reading.
+	same, sameReading := "", -1
 	for i, r := range readings {
-		found[i] = c.lib.lookupOkuri(c.ctx, typ, okuriWord(r, okuri), okuri, c.before)
+		for _, cand := range c.lib.lookupOkuri(c.ctx, typ, okuriWord(r, okuri), okuri, c.before) {
+			if candidateText(cand, affixNone)+okuri != text {
+				found[i] = append(found[i], cand)
+			} else if sameReading < 0 {
+				same, sameReading = cand, i
+			}
+		}
 		longest = max(longest, len(found[i]))
 	}
 	seen := map[string]bool{}
 	for n := range longest {
 		for i, cs := range found {
-			if n >= len(cs) || seen[candidateWord(cs[n])] {
-				continue
-			}
-			seen[candidateWord(cs[n])] = true
-			reading := okuriWord(readings[i], okuri)
-			if len(readings) == 1 {
-				s.candidates = append(s.candidates, cs[n])
-			} else {
-				s.insertCandidates(len(s.candidates), reading, []string{cs[n]})
+			if n < len(cs) && !seen[candidateWord(cs[n])] {
+				seen[candidateWord(cs[n])] = true
+				add(len(s.candidates), i, cs[n])
 			}
 		}
 	}
-	if cs := s.candidates; len(cs) > 1 && candidateText(cs[0], affixNone)+okuri == text {
-		cs[0], cs[1] = cs[1], cs[0]
-		if s.readings != nil {
-			s.readings[0], s.readings[1] = s.readings[1], s.readings[0]
-		}
+	if sameReading >= 0 {
+		add(min(1, len(s.candidates)), sameReading, same)
 	}
 	henkanForward(c, "")
 }

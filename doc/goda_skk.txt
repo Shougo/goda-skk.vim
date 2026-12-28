@@ -182,7 +182,10 @@ method is enabled.
 		user dictionary have for its words.  A word with several
 		readings (市場: いちば, しじょう) gets the candidates of each
 		(4 at most) in turn, with its reading shown; back to the
-		reading (<C-h>) from a candidate is to its own.  Without
+		reading (<C-h>) from a candidate is to its own.  With
+		|goda-skk-llama|, the reading that suits the text around it
+		is first; otherwise, that whose entry has the word highest.
+		Without
 		candidates, the word is registered.  In Normal mode, it is the
 		longest word that they have at the cursor, on a kanji. >vim
 			nmap <C-j> <Plug>(goda-skk-reconvert)
@@ -948,13 +951,16 @@ llama.New({params})                                           *goda-skk-llama*
 		github.com/Shougo/goda-skk.vim/dictionary/llama.  Another
 		model is another file given to llama-server: zenz-v3.1,
 		zenz-v3.2 and nagamochi of Miwa-Keita share the default Prompt.
-		It has two uses:
+		It has three uses:
 		- Wrapped with |goda-skk-blend| or |goda-skk-rerank|, it
 		  orders the candidates of the dictionaries before it, with
 		  or without okurigana, by the text before the reading.
 		  One request scores all of them.
 		- Wrapped with |goda-skk-fallback|, it converts the readings
 		  they do not have, as one phrase, into one candidate.
+		- With any of these, <Plug>(goda-skk-reconvert) of a text with
+		  several readings chooses among them by the text before and
+		  after it: a request for each reading.
 >go
 	StudyFile: "~/.skk-study",
 	Dictionaries: []engine.Dictionary{
@@ -1319,6 +1325,16 @@ more likely one, in natural logarithms (nil: none). >go
 	Score(ctx context.Context, typ engine.HenkanType,
 	word, okuri, before string, candidates []string)
 	([]float64, error)
+<
+A dictionary that also has this method, however it is wrapped, is an
+engine.ReadingRanker: <Plug>(goda-skk-reconvert) asks the first one which of
+readings the text has after before (nothing is typed: it was written
+earlier).  It gives the score of each, higher for a more likely one, in
+natural logarithms (nil: none).  after is the reading of the text after it
+("": unknown), found by the dictionaries, which may be wrong.  So may text
+be: it is being converted again. >go
+	RankReadings(ctx context.Context, before, text string,
+	readings []string, after string) ([]float64, error)
 <
 
 Readings with digits look up "#" in the dictionaries (the reading "1かい"
