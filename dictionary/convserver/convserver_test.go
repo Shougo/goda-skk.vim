@@ -169,12 +169,6 @@ func TestUnreachable(t *testing.T) {
 	if cs, err := d.Lookup(ctx, engine.OkuriNasi, "かんじ"); err != nil || cs != nil {
 		t.Errorf("again: %q %v", cs, err)
 	}
-	d.mu.Lock()
-	d.failedAt = time.Now().Add(-retryAfter)
-	d.mu.Unlock()
-	if _, err := d.Lookup(ctx, engine.OkuriNasi, "かんじ"); err == nil {
-		t.Errorf("retry: no error")
-	}
 }
 
 func TestContext(t *testing.T) {

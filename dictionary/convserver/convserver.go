@@ -28,23 +28,17 @@
 package convserver
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"fmt"
-	"io"
 	"maps"
 	"math"
 	"net/http"
-	"net/netip"
-	"net/url"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/Shougo/goda-skk.vim/dictionary/internal/server"
 	"github.com/Shougo/goda-skk.vim/engine"
 )
 
@@ -53,9 +47,6 @@ const DefaultURL = "http://127.0.0.1:3000"
 
 // DefaultName is the server in the errors by default.
 const DefaultName = "convserver"
-
-// retryAfter is how long a server that could not be reached is left alone.
-const retryAfter = 5 * time.Second
 
 // Params are the settings of the dictionary.
 type Params struct {
@@ -105,10 +96,8 @@ type Params struct {
 
 // Dictionary is a server of the API as a dictionary.
 type Dictionary struct {
-	p Params
-
-	mu       sync.Mutex
-	failedAt time.Time // when the server could not be reached
+	p      Params
+	server *server.Client
 }
 
 // New returns the dictionary.
@@ -116,20 +105,13 @@ func New(p Params) *Dictionary {
 	if p.URL == "" {
 		p.URL = DefaultURL
 	}
-	p.URL = strings.TrimSuffix(p.URL, "/")
 	if p.Name == "" {
 		p.Name = DefaultName
 	}
 	if p.Candidates <= 0 {
 		p.Candidates = 5
 	}
-	if p.ContextLength == nil || *p.ContextLength < 0 {
-		n := 0
-		if isLocal(p.URL) {
-			n = 40
-		}
-		p.ContextLength = &n
-	}
+	p.ContextLength = new(server.ContextLength(p.URL, p.ContextLength))
 	if p.Margin == nil {
 		p.Margin = new(2.0)
 	}
@@ -139,7 +121,7 @@ func New(p Params) *Dictionary {
 	if p.Client == nil {
 		p.Client = http.DefaultClient
 	}
-	return &Dictionary{p: p}
+	return &Dictionary{p: p, server: server.New(p.Name, p.URL, p.Timeout, p.Client)}
 }
 
 type response struct {
@@ -271,9 +253,6 @@ func isStem(s string) bool {
 
 // convert asks the server for the candidates of reading after before.
 func (d *Dictionary) convert(ctx context.Context, word, before string) ([]scored, error) {
-	if d.resting() {
-		return nil, nil
-	}
 	fields := maps.Clone(d.p.Extra)
 	if fields == nil {
 		fields = map[string]any{}
@@ -281,46 +260,12 @@ func (d *Dictionary) convert(ctx context.Context, word, before string) ([]scored
 	fields["hiragana"] = word
 	fields["num_candidates"] = d.p.Candidates
 	delete(fields, "context")
-	if c := tail(before, *d.p.ContextLength); c != "" {
+	if c := server.Tail(before, *d.p.ContextLength); c != "" {
 		fields["context"] = c
 	}
-	body, err := json.Marshal(fields)
-	if err != nil {
-		return nil, err
-	}
-	ctx, cancel := context.WithTimeout(ctx, d.p.Timeout)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.p.URL+"/api/kanji/convert", bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := d.p.Client.Do(req)
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil, nil // too slow: nothing this time
-		}
-		d.fail()
-		return nil, fmt.Errorf("%s %s: %w", d.p.Name, d.p.URL, err)
-	}
-	defer resp.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("%s %s: %w", d.p.Name, d.p.URL, err)
-	}
-	switch resp.StatusCode {
-	case http.StatusOK:
-	case http.StatusServiceUnavailable:
-		return nil, nil // the models are still loading
-	default:
-		return nil, fmt.Errorf("%s %s: %s: %s", d.p.Name, d.p.URL, resp.Status, bytes.TrimSpace(b))
-	}
 	var r response
-	if err := json.Unmarshal(b, &r); err != nil {
-		return nil, fmt.Errorf("%s %s: %w", d.p.Name, d.p.URL, err)
+	if ok, err := d.server.Post(ctx, "/api/kanji/convert", fields, &r); !ok {
+		return nil, err
 	}
 	scores := map[string]float64{}
 	for _, t := range r.CandidateTokens {
@@ -332,7 +277,7 @@ func (d *Dictionary) convert(ctx context.Context, word, before string) ([]scored
 	for _, c := range r.Candidates {
 		// The reading itself is no conversion, and a control character
 		// of the model (zenz's U+EE08) is no text.
-		if c != "" && c != word && !strings.ContainsFunc(c, isPrivate) {
+		if c != "" && c != word && !strings.ContainsFunc(c, server.IsPrivate) {
 			s, ok := scores[c]
 			cs = append(cs, scored{text: c, score: s, known: ok})
 		}
@@ -357,47 +302,6 @@ func (d *Dictionary) CompleteContext(ctx context.Context, reading, before string
 		return nil, err
 	}
 	return []engine.Entry{{Word: reading, Candidates: texts(cs)}}, err
-}
-
-// isPrivate reports whether r is of the Private Use Area, where models of
-// kana-kanji conversion have their control characters.
-func isPrivate(r rune) bool { return r >= 0xE000 && r <= 0xF8FF }
-
-// isLocal reports whether rawURL is on the local machine: its host is
-// localhost or a loopback address (not resolved).
-func isLocal(rawURL string) bool {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return false
-	}
-	host := u.Hostname()
-	if strings.EqualFold(host, "localhost") {
-		return true
-	}
-	ip, err := netip.ParseAddr(host)
-	return err == nil && ip.IsLoopback()
-}
-
-// tail is the last n characters of s.
-func tail(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-	return string(r[len(r)-n:])
-}
-
-// resting reports whether the server could not be reached a moment ago.
-func (d *Dictionary) resting() bool {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return !d.failedAt.IsZero() && time.Since(d.failedAt) < retryAfter
-}
-
-func (d *Dictionary) fail() {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.failedAt = time.Now()
 }
 
 var (
