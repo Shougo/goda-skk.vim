@@ -679,6 +679,15 @@ func candidateWord(c string) string {
 	return word
 }
 
+// candidateWords are the words (candidateWord) of cands.
+func candidateWords(cands []string) []string {
+	words := make([]string, len(cands))
+	for i, c := range cands {
+		words[i] = candidateWord(c)
+	}
+	return words
+}
+
 // annotated is kept, a candidate, with the annotation of other, one of the
 // same word, when kept has none: a word learned from a dictionary without
 // annotations (Google, say) does not hide those of the others.

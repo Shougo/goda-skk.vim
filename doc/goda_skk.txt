@@ -1202,6 +1202,16 @@ higher for a more likely one (math.NaN(): unknown). >go
 	word, okuri, before string) ([]engine.Ranked, error)
 	// engine.Ranked: struct{ Candidate string; Score float64 }
 <
+An engine.RankDictionary that also has this method is an
+engine.CandidateRanker: it is called instead of LookupRank, with the
+candidates found (without their annotations), and ranks those.  For a
+language model, which can tell how likely a word is but does not list words.
+Converting ahead (AutoHenkanDelay) and TypoCorrection ask it about the
+candidates of the dictionary files and the user dictionary. >go
+	RankCandidates(ctx context.Context, typ engine.HenkanType,
+	word, okuri, before string, candidates []string)
+	([]engine.Ranked, error)
+<
 A dictionary that also has this method is an engine.Scorer: wrapped with
 |goda-skk-blend|, it is called instead of the others, with the candidates
 found (without their annotations), and gives the score of each, higher for a

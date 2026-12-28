@@ -469,8 +469,12 @@ func (l *library) lookupTypos(ctx context.Context, readings []typoReading, befor
 			// One after another: sweet-server takes twice as long
 			// for three at once.
 			var err error
-			ranked, err = rd.LookupRank(ctx, OkuriNasi, r.reading, "", text)
-			l.keep(prefetchKey{index: index, rank: true, typ: OkuriNasi, word: r.reading, before: text}, ranked, err)
+			var local []string
+			if _, ok := rd.(CandidateRanker); ok {
+				local = l.localCandidates(ctx, r.reading)
+			}
+			ranked, err = lookupRank(ctx, rd, OkuriNasi, r.reading, "", text, local)
+			l.keep(prefetchKey{index: index, rank: true, typ: OkuriNasi, word: r.reading, before: text}, local, ranked, err)
 			if len(ranked) == 0 {
 				silent++
 			}
@@ -550,6 +554,30 @@ func (l *library) hasReadingIn(ctx context.Context, reading string, user bool) b
 		}
 	}
 	return false
+}
+
+// localCandidates are the words that the dictionary files and the user
+// dictionary have for a reading without okurigana, each once, as a lookup
+// finds them.
+func (l *library) localCandidates(ctx context.Context, reading string) []string {
+	var out []string
+	for _, d := range l.all() {
+		inner, opt := unwrap(d)
+		if _, ok := inner.(blockDictionary); !ok || skipped(inner, opt) || (opt.fallback && len(out) > 0) {
+			continue
+		}
+		cs, _ := inner.Lookup(ctx, OkuriNasi, reading) // the lookup reports the error
+		for _, c := range cs {
+			c = normalizeCandidate(c)
+			if _, ok := stemTag(c); ok {
+				continue
+			}
+			if w := candidateWord(c); !slices.Contains(out, w) {
+				out = append(out, w)
+			}
+		}
+	}
+	return out
 }
 
 // prefixDictionary is a dictionary that tells whether a reading without

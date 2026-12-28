@@ -70,6 +70,26 @@ type RankDictionary interface {
 	LookupRank(ctx context.Context, typ HenkanType, word, okuri, before string) ([]Ranked, error)
 }
 
+// CandidateRanker is a RankDictionary that is told the candidates to rank
+// (dictionary/llama: the model scores those, and finds none itself):
+// RankCandidates is called instead of LookupRank, with the words found by
+// the other dictionaries (okuri as for SureDictionary).
+type CandidateRanker interface {
+	RankDictionary
+	RankCandidates(ctx context.Context, typ HenkanType, word, okuri, before string, candidates []string) ([]Ranked, error)
+}
+
+// lookupRank asks rd to rank: a CandidateRanker, the candidates cands.
+func lookupRank(ctx context.Context, rd RankDictionary, typ HenkanType, word, okuri, before string, cands []string) ([]Ranked, error) {
+	if cr, ok := rd.(CandidateRanker); ok {
+		if len(cands) == 0 {
+			return nil, nil
+		}
+		return cr.RankCandidates(ctx, typ, word, okuri, before, cands)
+	}
+	return rd.LookupRank(ctx, typ, word, okuri, before)
+}
+
 // Scorer is a dictionary that gives no candidates, but scores those of the
 // others by the text before the reading (dictionary/stats): wrapped with
 // Blend, Score is called instead of the lookups, with the words found
@@ -643,10 +663,7 @@ func (q *lookupQuery) order(ctx context.Context, f *lookupFound, x *lookupScratc
 // score is what sd (name) says of the candidates found: the score of each,
 // or nil.
 func (q *lookupQuery) score(ctx context.Context, f *lookupFound, x *lookupScratch, name string, sd Scorer) []float64 {
-	words := make([]string, len(f.out))
-	for i, c := range f.out {
-		words[i] = candidateWord(c)
-	}
+	words := candidateWords(f.out)
 	o := ""
 	if q.typ == OkuriAri {
 		o = q.typed
@@ -672,10 +689,11 @@ func (q *lookupQuery) rank(ctx context.Context, f *lookupFound, x *lookupScratch
 	var ranked []Ranked
 	var err error
 	key := prefetchKey{index: q.index, rank: true, typ: q.typ, word: q.word, before: x.beforeText()}
-	if call, ok := q.l.prefetched(ctx, key); ok {
+	cands := candidateWords(f.out)
+	if call, ok := q.l.prefetchedRank(ctx, key, rd, cands); ok {
 		ranked, err = call.ranked, call.err
 	} else {
-		ranked, err = rd.LookupRank(ctx, q.typ, q.word, o, x.beforeText())
+		ranked, err = lookupRank(ctx, rd, q.typ, q.word, o, x.beforeText(), cands)
 	}
 	f.trace.took(name, start)
 	q.l.report(err)

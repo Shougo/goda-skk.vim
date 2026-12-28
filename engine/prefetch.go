@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 )
 
@@ -23,6 +24,8 @@ type prefetchCall struct {
 	sure   bool
 	ranked []Ranked
 	err    error
+	// cands are the candidates a CandidateRanker was told.
+	cands []string
 }
 
 // prefetcher keeps the calls of the latest prefetch.
@@ -71,10 +74,16 @@ func (l *library) prefetch(word, before string) {
 			if !ok {
 				continue
 			}
+			if _, ok := rd.(CandidateRanker); ok {
+				// Two or more, as the conversion asks.
+				if call.cands = l.localCandidates(ctx, word); len(call.cands) < 2 {
+					continue
+				}
+			}
 			key.rank = true
 			go func() {
 				defer close(call.done)
-				call.ranked, call.err = rd.LookupRank(ctx, OkuriNasi, word, "", before)
+				call.ranked, call.err = lookupRank(ctx, rd, OkuriNasi, word, "", before, call.cands)
 			}()
 		case prefetches(d, opt):
 			go func() {
@@ -93,10 +102,11 @@ func (l *library) prefetch(word, before string) {
 }
 
 // keep keeps what a dictionary just gave for key as if it was made ahead:
-// the lookup that follows takes it instead of asking again. The calls kept
-// before are canceled and forgotten.
-func (l *library) keep(key prefetchKey, ranked []Ranked, err error) {
-	call := &prefetchCall{done: make(chan struct{}), ranked: ranked, err: err}
+// the lookup that follows takes it instead of asking again. cands are the
+// candidates it ranked, for a CandidateRanker. The calls kept before are
+// canceled and forgotten.
+func (l *library) keep(key prefetchKey, cands []string, ranked []Ranked, err error) {
+	call := &prefetchCall{done: make(chan struct{}), cands: cands, ranked: ranked, err: err}
 	close(call.done)
 	l.pre.mu.Lock()
 	defer l.pre.mu.Unlock()
@@ -130,6 +140,23 @@ func (l *library) prefetched(ctx context.Context, key prefetchKey) (_ *prefetchC
 		return nil, false
 	}
 	return call, !errors.Is(call.err, context.Canceled)
+}
+
+// prefetchedRank is prefetched for rd, which is to rank cands: a
+// CandidateRanker told others is asked again (another dictionary, a server,
+// gave more).
+func (l *library) prefetchedRank(ctx context.Context, key prefetchKey, rd RankDictionary, cands []string) (*prefetchCall, bool) {
+	call, ok := l.prefetched(ctx, key)
+	if _, told := rd.(CandidateRanker); ok && told && !sameWords(call.cands, cands) {
+		return nil, false
+	}
+	return call, ok
+}
+
+// sameWords reports whether a and b, each word once, are the same words in
+// any order.
+func sameWords(a, b []string) bool {
+	return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
 }
 
 // stopPrefetch cancels the calls of the prefetch (the plugin stops).
