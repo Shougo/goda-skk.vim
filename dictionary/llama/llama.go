@@ -33,9 +33,9 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
+	"github.com/Shougo/goda-skk.vim/dictionary/internal/model"
 	"github.com/Shougo/goda-skk.vim/dictionary/internal/server"
 	"github.com/Shougo/goda-skk.vim/engine"
 )
@@ -73,19 +73,7 @@ type Params struct {
 // Zenz is the prompt of zenz-v3 and nagamochi: U+EE02 and the text before,
 // if any, U+EE00 and the reading in katakana, and U+EE01.
 func Zenz(reading, before string) string {
-	var b strings.Builder
-	if before != "" {
-		b.WriteString("\uEE02" + before)
-	}
-	b.WriteString("\uEE00")
-	for _, r := range reading {
-		if r >= 'ぁ' && r <= 'ゖ' {
-			r += 'ァ' - 'ぁ'
-		}
-		b.WriteRune(r)
-	}
-	b.WriteString("\uEE01")
-	return b.String()
+	return model.Zenz(reading, before)
 }
 
 // Dictionary is llama-server as a dictionary.
@@ -140,7 +128,7 @@ type response struct {
 // complete asks the model for the conversion of reading after before, of
 // length bytes at most, with more fields of the request.
 func (d *Dictionary) complete(ctx context.Context, reading, before string, length int, more map[string]any) (r response, ok bool, err error) {
-	return d.request(ctx, d.p.Prompt(reading, d.context(before)), length, more)
+	return d.request(ctx, d.p.Prompt(reading, model.Context(before, *d.p.ContextLength)), length, more)
 }
 
 // request asks the model for what comes after prompt, as complete.
@@ -158,43 +146,18 @@ func (d *Dictionary) request(ctx context.Context, prompt string, length int, mor
 	return r, ok, err
 }
 
-// context is the end of before for the model: without the characters that
-// separate the parts of the prompt, and with the space of Japanese.
-func (d *Dictionary) context(before string) string {
-	return server.Tail(strings.Map(func(r rune) rune {
-		switch {
-		case server.IsPrivate(r):
-			return -1
-		case unicode.IsSpace(r):
-			return '\u3000'
-		case unicode.IsControl(r):
-			return -1
-		}
-		return r
-	}, before), *d.p.ContextLength)
-}
-
 // RankCandidates ranks candidates by the log probability that the model
 // gives to each after before. Of a reading with okurigana, okuri, they are
 // the stems.
 func (d *Dictionary) RankCandidates(ctx context.Context, typ engine.HenkanType, word, okuri, before string, candidates []string) ([]engine.Ranked, error) {
-	reading := word
-	if typ == engine.OkuriAri {
-		if okuri == "" {
-			return nil, nil
-		}
-		// "おおi": the stem, without the consonant of the okurigana.
-		reading = strings.TrimRightFunc(word, func(r rune) bool { return r < utf8.RuneSelf }) + okuri
-	} else {
-		okuri = ""
-	}
-	if word == "" || strings.Contains(word, "#") {
+	reading, okuri, ok := model.Reading(typ, word, okuri)
+	if !ok {
 		return nil, nil
 	}
 	var words, rules []string
 	length := 0
 	for _, c := range candidates {
-		if c == "" || strings.ContainsFunc(c, unwritable) {
+		if !model.Writable(c) {
 			continue
 		}
 		words = append(words, c)
@@ -219,25 +182,19 @@ func (d *Dictionary) RankCandidates(ctx context.Context, typ engine.HenkanType, 
 	return out, nil
 }
 
-// textWeight is that of the text of a reading in RankReadings: it is there
-// to be converted again, often as it is wrong (現行 for 原稿), and says little
-// of the reading then. With weight 1, the first reading was right for 67% of
-// the wrong words, with 0.25 for 86%, and for as many of the right ones.
-const textWeight = 0.25
-
 // RankReadings scores readings of text by the log probability that the model
 // gives, after before, to each reading with after, the reading of what comes
 // next, and then to text: it writes both, a request for each reading.
 func (d *Dictionary) RankReadings(ctx context.Context, before, text string, readings []string, after string) ([]float64, error) {
-	if text == "" || strings.ContainsFunc(text+after, unwritable) {
+	if text == "" || !model.Writable(text+after) {
 		return nil, nil
 	}
 	out := make([]float64, len(readings))
 	for i, reading := range readings {
 		// The prompt up to the reading, and the rest of it, which the
 		// model writes here.
-		prompt := d.p.Prompt(reading+after, d.context(before))
-		n := commonPrefix(prompt, d.p.Prompt("", d.context(before)))
+		prompt := d.p.Prompt(reading+after, model.Context(before, *d.p.ContextLength))
+		n := model.CommonPrefix(prompt, d.p.Prompt("", model.Context(before, *d.p.ContextLength)))
 		written := prompt[n:] + text
 		r, ok, err := d.request(ctx, prompt[:n], len(written), map[string]any{
 			"grammar": "root ::= " + quote(written),
@@ -253,23 +210,12 @@ func (d *Dictionary) RankReadings(ctx context.Context, before, text string, read
 			case at < len(written)-len(text):
 				out[i] += s.Logprob
 			default:
-				out[i] += textWeight * s.Logprob
+				out[i] += model.TextWeight * s.Logprob
 			}
 			at += len(s.Bytes)
 		}
 	}
 	return out, nil
-}
-
-// commonPrefix is the length of what a and b both begin with, in whole
-// characters.
-func commonPrefix(a, b string) int {
-	for i, r := range a {
-		if !strings.HasPrefix(b[min(i, len(b)):], string(r)) {
-			return i
-		}
-	}
-	return len(a)
 }
 
 // score is the log probability of text by steps, up to the token where it
@@ -308,12 +254,6 @@ func score(steps []step, text string) float64 {
 	return sum
 }
 
-// unwritable reports whether a grammar or a model cannot have r in a
-// candidate.
-func unwritable(r rune) bool {
-	return unicode.IsControl(r) || r == utf8.RuneError || server.IsPrivate(r)
-}
-
 // quote is s as a string of the grammars of llama.cpp (GBNF).
 func quote(s string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
@@ -339,8 +279,7 @@ func (d *Dictionary) LookupContext(ctx context.Context, typ engine.HenkanType, w
 	// No longer than the reading, but for the likes of 𠮟 and "AI".
 	r, ok, err := d.complete(ctx, word, before, len(word)+8, nil)
 	// A conversion cut at the length ("limit") went wrong.
-	if !ok || r.StopType == "limit" || r.Content == "" || r.Content == word ||
-		strings.ContainsFunc(r.Content, unwritable) {
+	if !ok || r.StopType == "limit" || r.Content == word || !model.Writable(r.Content) {
 		return nil, err
 	}
 	return []string{r.Content}, nil

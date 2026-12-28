@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Shougo/goda-skk.vim/dictionary/internal/model"
 	"github.com/Shougo/goda-skk.vim/engine"
 )
 
@@ -190,7 +191,7 @@ func TestRankReadings(t *testing.T) {
 	t.Cleanup(srv.Close)
 	d := New(Params{URL: srv.URL})
 	scores, err := d.RankReadings(t.Context(), "魚の", "市場", []string{"いちば", "しじょ"}, "で")
-	if err != nil || !slices.Equal(scores, []float64{-2.5 - 12*textWeight, -3.5 - 12*textWeight}) {
+	if err != nil || !slices.Equal(scores, []float64{-2.5 - 12*model.TextWeight, -3.5 - 12*model.TextWeight}) {
 		t.Errorf("scores %v %v", scores, err)
 	}
 	if len(asked) != 2 {
