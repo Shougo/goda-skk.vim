@@ -156,25 +156,17 @@ if [ -z "${LLAMA_SERVER:-}" ]; then
 	else
 		echo "Cloning llama.cpp into $src..."
 		mkdir -p "$(dirname "$src")"
-		git clone -q --depth 1 https://github.com/ggml-org/llama.cpp "$src"
+		git clone --depth 1 https://github.com/ggml-org/llama.cpp "$src"
 	fi
 	echo "Building llama-server (a few minutes the first time)..."
-	log=$src/build/goda-skk.log
-	mkdir -p "$src/build"
 	jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)
 	# One binary, without the chat page and HTTPS.
-	if ! {
-		cmake -S "$src" -B "$src/build" -DCMAKE_BUILD_TYPE=Release \
-			-DBUILD_SHARED_LIBS=OFF -DLLAMA_BUILD_TESTS=OFF \
-			-DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_UI=OFF \
-			-DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_OPENSSL=OFF &&
-			cmake --build "$src/build" --config Release \
-				--target llama-server -j "$jobs"
-	} >"$log" 2>&1; then
-		tail -n 20 "$log" >&2
-		echo "Could not build llama-server: see $log." >&2
-		exit 1
-	fi
+	cmake -S "$src" -B "$src/build" -DCMAKE_BUILD_TYPE=Release \
+		-DBUILD_SHARED_LIBS=OFF -DLLAMA_BUILD_TESTS=OFF \
+		-DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_UI=OFF \
+		-DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_OPENSSL=OFF
+	cmake --build "$src/build" --config Release \
+		--target llama-server -j "$jobs"
 	# Not over the one running ("Text file busy").
 	install -m 755 "$src/build/bin/llama-server" "$bin.new"
 	mv -f "$bin.new" "$bin"
