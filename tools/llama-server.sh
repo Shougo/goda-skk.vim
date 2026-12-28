@@ -1,8 +1,8 @@
 #!/bin/sh
 # Builds llama-server of llama.cpp (see |goda-skk-llama|), downloads a model
 # of kana-kanji conversion, and starts the server with it as a user service
-# of systemd, or restarts it: run it again to update llama.cpp or to change
-# the model.
+# of systemd, or restarts it: run it again to update llama.cpp, or with
+# --model to change the model only, without a build.
 #
 #	sh tools/llama-server.sh --uninstall
 #	sh tools/llama-server.sh [--port PORT] [--model MODEL] [directory]
@@ -96,6 +96,7 @@ mkdir -p "$data"
 
 # The model first: a wrong name is told before the build. The file "model"
 # has the path of the one in use.
+told=$model
 if [ -z "$model" ]; then
 	model=$(cat "$data/model" 2>/dev/null || true)
 	[ -n "$model" ] && [ -f "$model" ] || model=zenz-v3.1-small
@@ -149,7 +150,9 @@ if [ -n "$url" ]; then
 fi
 
 bin=${LLAMA_SERVER:-$data/llama-server}
-if [ -z "${LLAMA_SERVER:-}" ]; then
+if [ -z "${LLAMA_SERVER:-}" ] && [ -n "$told" ] && [ $# -eq 0 ] && [ -x "$bin" ]; then
+	echo "Kept $bin: run $0 without --model to update it."
+elif [ -z "${LLAMA_SERVER:-}" ]; then
 	if [ -d "$src/.git" ]; then
 		echo "Updating $src..."
 		git -C "$src" pull --ff-only -q

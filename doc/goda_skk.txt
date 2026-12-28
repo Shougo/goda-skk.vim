@@ -977,8 +977,9 @@ llama.New({params})                                           *goda-skk-llama*
 		unless told; the others are zenz-v3.2-small and
 		nagamochi-v1.  With "--port 8081", give the URL
 		"http://127.0.0.1:8081".  Run it again to update llama.cpp,
-		or with "--uninstall" to remove the service and
-		llama-server.  Its log: `journalctl --user -u goda-skk-llama`.
+		with "--model" to change the model only (llama-server is
+		built only if there is none), or with "--uninstall" to remove
+		the service and llama-server.  Its log: `journalctl --user -u goda-skk-llama`.
 		To run llama-server another way, give it "--cache-ram 0
 		--ctx-checkpoints 2", without which it keeps up to 8 GB of the
 		texts of before, and for the files of zenz "--override-kv
