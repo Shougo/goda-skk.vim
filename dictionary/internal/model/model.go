@@ -4,6 +4,8 @@
 package model
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -41,6 +43,17 @@ func Zenz(reading, before string) string {
 // the characters that separate the parts of the prompt, and with the space
 // of Japanese.
 func Context(before string, n int) string { return server.Tail(clean(before), n) }
+
+// SteadyContext is as Context, up to half as many characters more: it begins
+// at the same character of the line while some words are typed, for a model
+// that needs not read again what a prompt begins with.
+func SteadyContext(before string, n int) string {
+	before = clean(before)
+	if over, step := utf8.RuneCountInString(before)-n, n/2; over > 0 && step > 0 {
+		n += over % step
+	}
+	return server.Tail(before, n)
+}
 
 func clean(before string) string {
 	return strings.Map(func(r rune) rune {
@@ -89,4 +102,31 @@ func CommonPrefix(a, b string) int {
 		}
 	}
 	return len(a)
+}
+
+// Default is the model that Path is of by default.
+const Default = "zenz-v3.1-small"
+
+// Path is the path of the GGUF file path, or by default ("") that of
+// Default: goda-skk/llama/zenz-v3.1-small.gguf in $XDG_DATA_HOME, or
+// ~/.local/share, where tools/llama-server.sh and dictionary/gollama/zenz put it.
+func Path(path string) (string, error) {
+	if path == "" {
+		dir, err := Directory()
+		return filepath.Join(dir, Default+".gguf"), err
+	}
+	if rest, ok := strings.CutPrefix(path, "~/"); ok {
+		home, err := os.UserHomeDir()
+		return filepath.Join(home, rest), err
+	}
+	return path, nil
+}
+
+// Directory is that of the models.
+func Directory() (string, error) {
+	if data := os.Getenv("XDG_DATA_HOME"); data != "" {
+		return filepath.Join(data, "goda-skk", "llama"), nil
+	}
+	home, err := os.UserHomeDir()
+	return filepath.Join(home, ".local", "share", "goda-skk", "llama"), err
 }

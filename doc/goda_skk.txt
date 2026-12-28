@@ -1063,6 +1063,61 @@ llama.New({params})                                           *goda-skk-llama*
 		correction takes about 60 ms with zenz-v3.1-small and 150 with
 		nagamochi-v1.
 
+gollama.New({params})                                       *goda-skk-gollama*
+		The model of |goda-skk-llama| run in the plugin itself,
+		without a server or a C++ compiler, by go-llama
+		("https://github.com/goccy/go-llama"), llama.cpp translated to
+		Go; package github.com/Shougo/goda-skk.vim/dictionary/gollama.
+		It has the same uses.  One dictionary holds one copy of the
+		model, so use the same one for all of them:
+>go
+	zenz := gollama.New(gollama.Params{})
+	...
+	StudyFile: "~/.skk-study",
+	Dictionaries: []engine.Dictionary{
+		engine.NewJisyo("~/.skk/SKK-JISYO.L", ""),
+		engine.Blend(zenz, 1),
+		engine.Fallback(engine.NoLearn(zenz)),
+	},
+<
+		{params} (gollama.Params):
+		Model		the GGUF file (default zenz-v3.1-small.gguf in
+				goda-skk/llama of $XDG_DATA_HOME, or
+				~/.local/share)
+		Threads		how many threads the model runs on (default 4,
+				or one less than the CPUs when there are fewer:
+				it slows down several times when another
+				program takes one of them)
+		Timeout		bounds the wait for the model, busy with
+				another request, and a conversion (default 1
+				second)
+		Prompt, ContextLength, CompleteLength
+				as those of |goda-skk-llama| (40 characters of
+				context by default, and up to half as many more:
+				the model reads only what is new since the last
+				request)
+		To download the model there (74 MB, checked by its SHA-256;
+		MS-Windows too):
+>sh
+	go run github.com/Shougo/goda-skk.vim/dictionary/gollama/zenz@latest
+<
+		On an Intel or AMD CPU, it must be built with GOAMD64=v3 (v2
+		for a CPU without AVX2, of before 2013), or the vector
+		instructions are not used and a word takes half a minute: it
+		says so in the log and does nothing.  To set it for all that
+		Go builds on the machine:
+>sh
+	go env -w GOAMD64=v3
+<
+		The files of zenz are read as they are.  It cannot rank the
+		candidates with nagamochi, a model of another kind (RWKV):
+		use |goda-skk-llama| for it.
+		The candidates are ordered as well as by llama-server with
+		zenz-v3.1-small, but it takes longer: 41 ms for a word (median,
+		4 threads) against 28 for words typed one after the other, 66
+		against 36 for one after another text.  It takes 140 MB of
+		memory, in the plugin.
+
 stats.New({params})                                           *goda-skk-stats*
 		Statistics of the Japanese Wikipedia, for |goda-skk-blend|,
 		without a server; package
@@ -1325,7 +1380,8 @@ stays in them. >go
 The text may be anything in the buffer: a password, a secret.  Only
 |goda-skk-karukan|, |goda-skk-sweet|, |goda-skk-convserver| and
 |goda-skk-llama|, which keep it on the local machine unless told
-otherwise, are; |goda-skk-google| is not told it, and neither is
+otherwise, and |goda-skk-gollama|, in the plugin itself, are;
+|goda-skk-google| is not told it, and neither is
 |goda-skk-skkserv|, whose protocol has no room for it.  Write a
 ContextDictionary that sends it out of the machine only knowing that.
 

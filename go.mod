@@ -9,4 +9,8 @@ require (
 	golang.org/x/text v0.45.0
 )
 
-require go.ymotongpoo.com/pbt v0.8.4
+require (
+	github.com/goccy/go-llama v0.6.0
+	github.com/goccy/llamawasm2go v0.5.0
+	go.ymotongpoo.com/pbt v0.8.4
+)

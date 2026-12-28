@@ -20,8 +20,10 @@ conversion of [karukan](https://github.com/togatoga/karukan)
 [Sweet IME](https://github.com/frost-1256/sweet-ime) (`dictionary/sweet`),
 other servers with their API (`dictionary/convserver`), and llama-server of
 [llama.cpp](https://github.com/ggml-org/llama.cpp) with a model of kana-kanji
-conversion in a GGUF file (`dictionary/llama`) can be dictionaries. Statistics of Wikipedia (`dictionary/stats`) tell homophones
-apart by the text before them, without a server.
+conversion in a GGUF file (`dictionary/llama`), or the same model without a
+server (`dictionary/gollama`), can be dictionaries. Statistics of Wikipedia
+(`dictionary/stats`) tell homophones apart by the text before them, without a
+server.
 
 Before 1.0.0, a change that breaks extensions or configurations is made only
 in a minor version and said in its release.
