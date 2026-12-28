@@ -577,8 +577,7 @@ func henkanBackward(c *Context, _ string) {
 		s.index--
 	}
 	if s.index < 0 {
-		c.giveUpTypoAttempt()
-		s.kind = stateInput
+		backToReading(c, "")
 		return
 	}
 	if s.index >= *c.cfg.ShowCandidatesCount {
@@ -587,7 +586,8 @@ func henkanBackward(c *Context, _ string) {
 }
 
 // backToReading goes back from the conversion to its reading, whichever
-// candidate is shown (<C-h>): to fix a typo noticed once converted.
+// candidate is shown (<C-h>): to fix a typo noticed once converted. So do
+// "x" on the first candidate, and <C-g> without Config.ImmediatelyCancel.
 func backToReading(c *Context, _ string) {
 	s := &c.state
 	if s.kind != stateHenkan {
@@ -765,7 +765,7 @@ func cancel(c *Context, _ string) {
 	case stateInput:
 		c.resetState(true, false)
 	case stateHenkan:
-		s.kind = stateInput
+		backToReading(c, "")
 	}
 }
 

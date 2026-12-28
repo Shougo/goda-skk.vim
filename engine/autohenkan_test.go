@@ -290,16 +290,36 @@ func TestAutoHenkanAdjective(t *testing.T) {
 	}
 }
 
-// <C-h> on a conversion of <Space>: the timer does not convert the reading
-// again until it changes.
+// Back to the reading from a conversion of <Space> or of the timer: the
+// timer does not convert it again until it changes.
 func TestAutoHenkanBackToReading(t *testing.T) {
-	s := newSim(t, Config{AutoHenkanDelay: 300})
-	s.typ("Kanji <c-h>")
-	if got := s.preedit(); got != "▽かんじ" || s.res.AutoHenkan != 0 {
-		t.Fatalf("%q, AutoHenkan %d", got, s.res.AutoHenkan)
+	for _, key := range []string{"<c-h>", "x", "<c-g>"} {
+		for _, auto := range []bool{false, true} {
+			s := newSim(t, Config{AutoHenkanDelay: 300, ImmediatelyCancel: new(false)})
+			s.typ("Kanji")
+			if auto {
+				s.call("autoHenkan")
+			} else {
+				s.typ(" ")
+			}
+			s.typ(key)
+			if got := s.preedit(); got != "▽かんじ" || s.res.AutoHenkan != 0 {
+				t.Errorf("%s, auto %v: %q, AutoHenkan %d", key, auto, got, s.res.AutoHenkan)
+			}
+			s.call("autoHenkan")
+			if got := s.preedit(); got != "▽かんじ" {
+				t.Errorf("%s, auto %v: converted again: %q", key, auto, got)
+			}
+			s.typ("<bs>ji")
+			if got := s.preedit(); got != "▽かんじ" || s.res.AutoHenkan != 300 {
+				t.Errorf("%s, auto %v: typed again: %q, AutoHenkan %d", key, auto, got, s.res.AutoHenkan)
+			}
+		}
 	}
-	s.typ("<c-h>ji")
-	if got := s.preedit(); got != "▽かんじ" || s.res.AutoHenkan != 300 {
-		t.Errorf("typed again: %q, AutoHenkan %d", got, s.res.AutoHenkan)
+	// "x" on the second candidate shows the first.
+	s := newSim(t, Config{AutoHenkanDelay: 300})
+	s.typ("Kanji  x")
+	if got := s.preedit(); got != "▼漢字" {
+		t.Errorf("x on the second candidate: %q", got)
 	}
 }
