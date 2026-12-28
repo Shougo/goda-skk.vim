@@ -379,6 +379,7 @@ func (p *Plugin) run(ctx context.Context, h sdk.Host, fn string, keys []string, 
 		st.autoDeclined = ""
 	}
 	p.showChoosing()
+	p.reviewShown()
 	out := c.output()
 	if out == "" && before != c.mode {
 		// Something to feed, so that the mode shown is redrawn.
@@ -531,6 +532,7 @@ func (p *Plugin) runEdit(fn string, keys []string) (_ Result, ok bool) {
 		return Result{}, false
 	}
 	p.showChoosing()
+	p.reviewShown()
 	res := p.result(c.output())
 	res.Registering = c.registering()
 	return res, true
@@ -704,6 +706,7 @@ var modeFunctions = map[string]Func{
 // SKK server), when the plugin stops.
 func (p *Plugin) Close(context.Context) error {
 	p.lib.stopPrefetch()
+	p.lib.stopReview()
 	var errs []error
 	for _, d := range p.cfg.Dictionaries {
 		d, _ := unwrap(d)

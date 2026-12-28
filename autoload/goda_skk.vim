@@ -445,6 +445,7 @@ function! goda_skk#_handled() abort
     endif
     call goda_skk#highlight#update(g:goda_skk#state.phase, get(s:, 'pre_edit', ''))
   endif
+  call goda_skk#doubt#update()
   call s:doautocmd('goda-skk-handled')
 endfunction
 
@@ -506,11 +507,18 @@ endfunction
 " Reconversion (Normal mode): the conversion under the cursor, confirmed in
 " insert mode before, goes back to choosing its candidates, as kakuteiUndo
 " does right after it. Insert mode is entered after its text. Another word is
-" converted by the readings that the dictionaries have for it.
+" converted by the readings that the dictionaries have for it. A word marked
+" as doubtful is converted alone, as if selected.
 function! goda_skk#reconvert() abort
   if !goda#is_running('skk')
     return
   endif
+  for [start, end] in goda_skk#doubt#_marks(line('.'))
+    if start < col('.') && col('.') <= end
+      call s:reconvert_range(start, end)
+      return
+    endif
+  endfor
   let r = goda#request('skk', 'reconvertAt', bufnr('%'), line('.'),
         \ col('.') - 1, getline('.'))
   if empty(r)
@@ -543,19 +551,23 @@ function! goda_skk#reconvert_selection() abort
   let line = getline(lnum)
   " The byte after the last character selected.
   let end = c2 - 1 + len(matchstr(line, '.', c2 - 1))
+  call s:reconvert_range(c1 - 1, end)
+endfunction
+
+" Reconvert the bytes from {start} to {end} (0-based) of the cursor line.
+function! s:reconvert_range(start, end) abort
+  let [lnum, line] = [line('.'), getline('.')]
   let r = goda#request('skk', 'reconvertRange', bufnr('%'), lnum,
-        \ c1 - 1, end, line)
+        \ a:start, a:end, line)
   if has_key(r, 'part')
     call s:replace_at(r, 'reconvertPart', r.part)
   elseif has_key(r, 'text')
     call s:replace_at(r, 'reconvertText', r.text)
   elseif has_key(r, 'id')
-    call cursor(lnum, c1)
+    call cursor(lnum, a:start + 1)
     call s:insert_at(r.end, 'reconvert', string(r.id))
   elseif has_key(r, 'kana')
-    call setline(lnum, strpart(line, 0, c1 - 1) . strpart(line, end))
-    call cursor(lnum, c1)
-    call s:insert_at(c1 - 1, 'convertKana', r.kana)
+    call s:replace_at(#{start: a:start, end: a:end}, 'convertKana', r.kana)
   else
     echohl WarningMsg | echomsg 'goda-skk: nothing to convert here' | echohl None
   endif
@@ -565,7 +577,15 @@ endfunction
 " its start to its end.
 function! s:replace_at(range, func, arg) abort
   let line = getline('.')
-  call setline('.', strpart(line, 0, a:range.start) . strpart(line, a:range.end))
+  let [start, end] = [a:range.start, a:range.end]
+  let marks = goda_skk#doubt#_marks(line('.'))
+  call setline('.', strpart(line, 0, start) . strpart(line, end))
+  if !empty(marks)
+    " Those of the other words stay.
+    call filter(marks, {_, m -> m[1] <= start || m[0] >= end})
+    call goda_skk#doubt#_set(line('.'), map(marks,
+          \ {_, m -> m[0] < start ? m : [m[0] - end + start, m[1] - end + start]}))
+  endif
   call cursor(line('.'), a:range.start + 1)
   call s:insert_at(a:range.start, a:func, a:arg)
 endfunction

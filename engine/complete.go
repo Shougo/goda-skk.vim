@@ -419,6 +419,11 @@ func (p *Plugin) CompleteDone(ctx context.Context, h sdk.Host, typ HenkanType, w
 				st.henkanFeed = word[:len(word)-size]
 			}
 			c.recordKakutei(inserted, st)
+			if typ == OkuriNasi && i == 0 && p.reviews(word, inserted) {
+				// Not Context.before, which may ask Vim: it waits for a
+				// key handled with the lock maybe.
+				p.reviewPhrase(word, inserted, strings.TrimSuffix(c.prevInput, c.pre.current))
+			}
 			// Keys typed on since wrote after it (no record in a
 			// registration they started).
 			if r := c.undo.pending; r != nil && p.startedOver && c.undo.typedOn != nil {

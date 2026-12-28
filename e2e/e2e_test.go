@@ -80,11 +80,23 @@ func TestNeovim(t *testing.T) {
 // TestAutoHenkan runs the scenario of Config.AutoHenkanDelay, whose
 // timer fires when Vim waits for keys.
 func TestAutoHenkan(t *testing.T) {
+	runWaiting(t, "testdata/autohenkan.vim", "GODA_SKK_AUTO_HENKAN_DELAY=200")
+}
+
+// TestDoubt runs the scenario of Config.DoubtMargin, whose words are found
+// while Vim waits for keys.
+func TestDoubt(t *testing.T) {
+	runWaiting(t, "testdata/doubt.vim", "GODA_SKK_DOUBT_MARGIN=1")
+}
+
+// runWaiting runs a scenario that has the editor wait for keys, with setting
+// in the environment.
+func runWaiting(t *testing.T, scenario, setting string) {
 	for _, tc := range []struct{ env, name string }{{"GODA_VIM", "vim"}, {"GODA_NVIM", "nvim"}} {
 		t.Run(tc.name, func(t *testing.T) {
 			ed := e2etest.Editor(t, tc.env, tc.name)
-			env := append(setup(t), "GODA_SKK_AUTO_HENKAN_DELAY=200")
-			p, err := filepath.Abs("testdata/autohenkan.vim")
+			env := append(setup(t), setting)
+			p, err := filepath.Abs(scenario)
 			if err != nil {
 				t.Fatal(err)
 			}

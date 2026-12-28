@@ -132,6 +132,13 @@ type Config struct {
 	// adjective of a conjugation dictionary typed without okurigana
 	// ("あたらしい"): it is no typo.
 	TypoFirstLength *int
+	// DoubtMargin marks the words of a phrase converted whole (by a
+	// server) that may be wrong, 2 at most, with GodaSkkDoubt: those that
+	// a PhraseReviewer of Dictionaries (dictionary/llama) finds less than
+	// this much likelier than another word of the same reading, in natural
+	// logarithms: 1 is e times, about 3 (0, the default: none are
+	// marked). A higher one marks more words, right ones too.
+	DoubtMargin float64
 }
 
 // Defaults is the default configuration.
@@ -156,6 +163,9 @@ func (c Config) fill() (Config, error) {
 	}
 	if c.MaxLearnLength < 0 {
 		return c, fmt.Errorf("MaxLearnLength must not be negative: %d", c.MaxLearnLength)
+	}
+	if !(c.DoubtMargin >= 0) {
+		return c, fmt.Errorf("DoubtMargin must not be negative: %v", c.DoubtMargin)
 	}
 	if err := c.checkSelectCandidateKeys(); err != nil {
 		return c, err

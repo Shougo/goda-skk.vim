@@ -173,7 +173,8 @@ method is enabled.
 		of the word typed alone, the one replaced second.  Selecting
 		its kanji is enough ("書" of 書いた): its okurigana goes with
 		them, and the kana around are left out.  Then another word of
-		the phrase can be chosen again too.  Otherwise the conversion
+		the phrase can be chosen again too.  A word marked by
+		|goda-skk-doubt| needs no selection.  Otherwise the conversion
 		the selection is in, as in Normal mode; or kana (hiragana, or
 		katakana read as hiragana), deleted and converted as if typed
 		in the henkan mode.
@@ -330,6 +331,41 @@ GodaSkkHenkan		A reading (▽かんじ).
 GodaSkkHenkanSelect	A candidate (▼漢字).
 
 With them, the markers can go: `MarkerHenkan: new("")` (|goda-skk-config|).
+
+                                                *goda-skk-doubt* *GodaSkkDoubt*
+A long phrase converted whole often has one word wrong.  With DoubtMargin
+(|goda-skk-config|) and |goda-skk-llama| among the Dictionaries, the words that
+the model doubts, 2 at most, get the highlight GodaSkkDoubt (an orange
+|undercurl| by default) in insert mode: 記事の現行を書いた, with 現行 marked as
+原稿 is nearly as likely.  It does not matter which dictionary converted the
+phrase.
+>go
+	DoubtMargin: 1,
+<
+The marks come a moment after the phrase is shown (▼): typing does not wait
+for them.  They stay once it is confirmed, until the word is converted again or
+deleted, or the buffer is written.  <Plug>(goda-skk-reconvert) in Normal mode
+on a word marked converts it alone, as if selected.
+
+A word is marked when the model finds it less than DoubtMargin likelier than
+another one that the dictionary files or the user dictionary have for its
+reading, in natural logarithms: 1 is about 3 times.  On 1099 sentences
+converted by zenz-v3.1-small, 171 of them with a word wrong:
+
+	DoubtMargin	right sentences	wrong sentences	marks on a
+			with a mark	found		wrong word ~
+	0.5		 4%		32%		60%
+	1		 7%		50%		53%
+	1.5		12%		61%		48%
+	2		16%		71%		44%
+
+A phrase learned in the user dictionary is not looked at, nor a candidate
+chosen after the first one.  On the command line and in terminal jobs, nothing
+is marked.
+
+goda_skk#doubt#clear([{bufnr}])                       *goda_skk#doubt#clear()*
+		Remove the marks of the buffer {bufnr} (default: the current
+		one).
 
 ==============================================================================
 CANDIDATES POPUP                                              *goda-skk-popup*
@@ -585,6 +621,11 @@ TypoFirstLength		With TypoCorrection, a reading of at most this many
 			dictionary (skk-verb-adjective-dictionary) has it:
 			▽あたらしい gives 新しい of the Fallback dictionary
 			first, not 新子 of あたらし.
+
+DoubtMargin		Marks the words that may be wrong in a phrase
+			converted whole, by a server, with GodaSkkDoubt
+			(|goda-skk-doubt|): 1 is a good start (0, the
+			default: none are marked).
 
 TypoFile		With TypoCorrection, a file of JSON Lines that keeps
 			the typos fixed by typing again (default:
@@ -951,7 +992,7 @@ llama.New({params})                                           *goda-skk-llama*
 		github.com/Shougo/goda-skk.vim/dictionary/llama.  Another
 		model is another file given to llama-server: zenz-v3.1,
 		zenz-v3.2 and nagamochi of Miwa-Keita share the default Prompt.
-		It has three uses:
+		It has these uses:
 		- Wrapped with |goda-skk-blend| or |goda-skk-rerank|, it
 		  orders the candidates of the dictionaries before it, with
 		  or without okurigana, by the text before the reading.
@@ -961,6 +1002,9 @@ llama.New({params})                                           *goda-skk-llama*
 		- With any of these, <Plug>(goda-skk-reconvert) of a text with
 		  several readings chooses among them by the text before and
 		  after it: a request for each reading.
+		- With any of these, DoubtMargin marks the words of a phrase
+		  that may be wrong (|goda-skk-doubt|): a request for each
+		  phrase, about 0.1 seconds on 4 cores.
 >go
 	StudyFile: "~/.skk-study",
 	Dictionaries: []engine.Dictionary{
@@ -1335,6 +1379,17 @@ natural logarithms (nil: none).  after is the reading of the text after it
 be: it is being converted again. >go
 	RankReadings(ctx context.Context, before, text string,
 	readings []string, after string) ([]float64, error)
+<
+A dictionary that also has this method, however it is wrapped, is an
+engine.PhraseReviewer: the first one tells where phrase, what reading was
+converted to after before, may be wrong (|goda-skk-doubt|).  It is called in the
+background, one phrase at a time; ctx is canceled when a conversion begins,
+and it is called again after that.  It returns nil when it cannot tell. >go
+	ReviewPhrase(ctx context.Context, reading, before, phrase string)
+	([]engine.Doubt, error)
+	// engine.Doubt: struct{ Start int; Other string; Margin float64 }
+	// From the byte Start of phrase, it may be Other (a character or
+	// more) instead; what is there is Margin likelier.
 <
 
 Readings with digits look up "#" in the dictionaries (the reading "1かい"

@@ -111,6 +111,24 @@ type ReadingRanker interface {
 	RankReadings(ctx context.Context, before, text string, readings []string, after string) ([]float64, error)
 }
 
+// PhraseReviewer is a dictionary that tells where a phrase, a reading
+// converted whole after the text before, may be wrong (dictionary/llama: the
+// model nearly wrote another character there), for Config.DoubtMargin. It
+// returns nil when it cannot tell, and an empty slice for no doubt.
+type PhraseReviewer interface {
+	Dictionary
+	ReviewPhrase(ctx context.Context, reading, before, phrase string) ([]Doubt, error)
+}
+
+// Doubt is what may be in a phrase, from its byte Start, instead of what is
+// there: Other, the first characters of it. Margin is how much more likely
+// what is there is, in natural logarithms (negative: Other is).
+type Doubt struct {
+	Start  int
+	Other  string
+	Margin float64
+}
+
 // Ranked is a candidate of a RankDictionary and its score, higher for a
 // more likely one (NaN: unknown).
 type Ranked struct {
@@ -283,6 +301,8 @@ type library struct {
 	trace   *lookupTrace
 	// pre: the calls of the dictionaries made ahead (prefetch).
 	pre prefetcher
+	// review: the phrase reviewed (Config.DoubtMargin).
+	review reviewer
 
 	mu sync.Mutex
 	// unlearned are the words of the candidates (candidateWord) that only
@@ -387,6 +407,9 @@ func (l *library) lookupBlocks(ctx context.Context, word, okuri string) []string
 // lookupWith is lookupFallback, okuri for the okuri blocks only with
 // blocksOnly.
 func (l *library) lookupWith(ctx context.Context, typ HenkanType, word, okuri string, blocksOnly bool, before func() string) ([]string, bool) {
+	if !blocksOnly {
+		l.interruptReview()
+	}
 	q := lookupQuery{l: l, typ: typ, word: word, okuri: okuri, typed: okuri}
 	x := lookupScratch{before: before, seen: map[string]int{}, learned: map[string]bool{}}
 	if blocksOnly {
