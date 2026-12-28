@@ -173,6 +173,17 @@ function! s:run() abort
   call cursor(1, strlen('x記事の原稿を') + 1)
   call feedkeys("v\<F3>\<C-j>\<Esc>", 'xt')
   call s:check('reconvert another word', getline(1), 'x記事の原稿を送るだ')
+  " A text not converted here, by the readings that the dictionaries have.
+  %delete _
+  call setline(1, 'この漢字は')
+  call cursor(1, strlen('この') + 1)
+  call feedkeys("vl\<F3>\<C-j>\<Esc>", 'xt')
+  call s:check('reconvert a text', getline(1), 'この関知は')
+  call setline(1, 'この幹事は')
+  call cursor(1, strlen('この幹') + 1)
+  call goda_skk#reconvert()
+  call feedkeys("\<C-j>\<Esc>", 'xt')
+  call s:check('reconvert a text in Normal mode', getline(1), 'この関知は')
   call setline(1, 'abc')
   call feedkeys("0vl\<F3>\<Esc>", 'xt')
   call s:check('reconvert nothing selected', [getline(1), mode()], ['abc', 'n'])

@@ -176,7 +176,15 @@ method is enabled.
 		the phrase can be chosen again too.  Otherwise the conversion
 		the selection is in, as in Normal mode; or kana (hiragana, or
 		katakana read as hiragana), deleted and converted as if typed
-		in the henkan mode. >vim
+		in the henkan mode.
+		Text not among those conversions (written before, pasted) is
+		converted by the readings that the dictionary files and the
+		user dictionary have for its words.  A word with several
+		readings (市場: いちば, しじょう) gets the candidates of each
+		(4 at most) in turn, with its reading shown; back to the
+		reading (<C-h>) from a candidate is to its own.  Without
+		candidates, the word is registered.  In Normal mode, it is the
+		longest word that they have at the cursor, on a kanji. >vim
 			nmap <C-j> <Plug>(goda-skk-reconvert)
 			xmap <C-j> <Plug>(goda-skk-reconvert)
 <

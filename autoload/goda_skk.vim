@@ -505,7 +505,8 @@ endfunction
 
 " Reconversion (Normal mode): the conversion under the cursor, confirmed in
 " insert mode before, goes back to choosing its candidates, as kakuteiUndo
-" does right after it. Insert mode is entered after its text.
+" does right after it. Insert mode is entered after its text. Another word is
+" converted by the readings that the dictionaries have for it.
 function! goda_skk#reconvert() abort
   if !goda#is_running('skk')
     return
@@ -516,12 +517,17 @@ function! goda_skk#reconvert() abort
     echohl WarningMsg | echomsg 'goda-skk: no conversion here' | echohl None
     return
   endif
-  call s:insert_at(r.end, 'reconvert', string(r.id))
+  if has_key(r, 'text')
+    call s:replace_at(r, 'reconvertText', r.text)
+  else
+    call s:insert_at(r.end, 'reconvert', string(r.id))
+  endif
 endfunction
 
 " Reconversion (Visual mode, characters of a line): a word of a phrase
 " converted whole, alone; a conversion the selection is in, as
-" goda_skk#reconvert(); or kana, converted as if typed.
+" goda_skk#reconvert(); kana, converted as if typed; or another text, by the
+" readings that the dictionaries have for it.
 function! goda_skk#reconvert_selection() abort
   if !goda#is_running('skk')
     return
@@ -540,9 +546,9 @@ function! goda_skk#reconvert_selection() abort
   let r = goda#request('skk', 'reconvertRange', bufnr('%'), lnum,
         \ c1 - 1, end, line)
   if has_key(r, 'part')
-    call setline(lnum, strpart(line, 0, r.start) . strpart(line, r.end))
-    call cursor(lnum, r.start + 1)
-    call s:insert_at(r.start, 'reconvertPart', r.part)
+    call s:replace_at(r, 'reconvertPart', r.part)
+  elseif has_key(r, 'text')
+    call s:replace_at(r, 'reconvertText', r.text)
   elseif has_key(r, 'id')
     call cursor(lnum, c1)
     call s:insert_at(r.end, 'reconvert', string(r.id))
@@ -551,8 +557,17 @@ function! goda_skk#reconvert_selection() abort
     call cursor(lnum, c1)
     call s:insert_at(c1 - 1, 'convertKana', r.kana)
   else
-    echohl WarningMsg | echomsg 'goda-skk: no conversion nor kana here' | echohl None
+    echohl WarningMsg | echomsg 'goda-skk: nothing to convert here' | echohl None
   endif
+endfunction
+
+" s:insert_at() in place of the text of the cursor line that {range} has, from
+" its start to its end.
+function! s:replace_at(range, func, arg) abort
+  let line = getline('.')
+  call setline('.', strpart(line, 0, a:range.start) . strpart(line, a:range.end))
+  call cursor(line('.'), a:range.start + 1)
+  call s:insert_at(a:range.start, a:func, a:arg)
 endfunction
 
 " Insert mode at the byte {col} (0-based) of the line, the input method

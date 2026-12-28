@@ -320,6 +320,7 @@ func henkanFirst(c *Context, key string) {
 func startHenkan(c *Context) {
 	s := &c.state
 	s.kind = stateHenkan
+	s.guessed = false
 	s.candidates = nil
 	s.readings = nil
 	s.index = -1
@@ -595,6 +596,13 @@ func backToReading(c *Context, _ string) {
 	}
 	c.giveUpTypoAttempt()
 	s.kind = stateInput
+	if s.guessed {
+		// The reading of the candidate shown.
+		s.henkanFeed = s.candidateReading(s.index)
+		if s.mode == modeOkuriAri {
+			s.henkanFeed = strings.TrimSuffix(s.henkanFeed, okuriWord("", s.okuriFeed))
+		}
+	}
 	// Not converted again by Config.AutoHenkanDelay until it changes.
 	s.autoDeclined = s.autoKey()
 }
@@ -698,7 +706,7 @@ func kakutei(c *Context) {
 		if cand != "" {
 			c.logConversion("confirm", s)
 			word := s.candidateReading(s.index)
-			if s.mode == modeOkuriNasi {
+			if s.mode == modeOkuriNasi && !s.guessed {
 				c.confirmTypoFix(word, cand)
 			}
 			c.lib.learn(s.mode.henkanType(), word, s.okuri(), cand)

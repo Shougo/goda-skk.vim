@@ -93,6 +93,11 @@ func (s *sim) reselect(selected string) string {
 		s.call("reconvertPart", part...)
 		return "part"
 	}
+	if text, ok := r["text"].([]string); ok {
+		s.line, s.after = line[:r["start"].(int)], line[r["end"].(int):]
+		s.call("reconvertText", text...)
+		return "text"
+	}
 	if id, ok := r["id"].(int); ok {
 		end := r["end"].(int)
 		s.line, s.after = line[:end], line[end:]

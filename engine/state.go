@@ -106,6 +106,9 @@ type state struct {
 	auto                  bool
 	autoReading, autoFeed string
 	autoDeclined          string
+	// guessed: the reading is one that the text converted again may have
+	// (reconvertText), not typed.
+	guessed bool
 	// part: what is converted replaces a word of a conversion before
 	// (reconvertPart).
 	part *partFix

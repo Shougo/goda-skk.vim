@@ -144,8 +144,9 @@ func (p *Plugin) Handlers() map[string]sdk.Handler {
 // reconvertAt finds the conversion under the cursor of Normal mode (args:
 // bufnr, lnum, the byte column, 0-based, and the line), for reconversion:
 // {"id": its index for the function "reconvert", "end": the byte where its
-// text ends}, or {} for none.
-func (p *Plugin) reconvertAt(_ context.Context, _ sdk.Host, args []any) (any, error) {
+// text ends}; the word there with the readings that the dictionaries have for
+// it, as reconvertRange; or {}.
+func (p *Plugin) reconvertAt(ctx context.Context, _ sdk.Host, args []any) (any, error) {
 	var bufnr, lnum, col int
 	var line string
 	if err := sdk.DecodeArgs(args, &bufnr, &lnum, &col, &line); err != nil {
@@ -155,6 +156,9 @@ func (p *Plugin) reconvertAt(_ context.Context, _ sdk.Host, args []any) (any, er
 	defer p.mu.Unlock()
 	i, r := p.lib.conversionAt(bufnr, lnum, col, col+1, line)
 	if r == nil {
+		if start, end, ok := p.lib.wordAt(ctx, line, col); ok {
+			return p.reconvertText(ctx, line, start, end), nil
+		}
 		return map[string]any{}, nil
 	}
 	return map[string]any{"id": i, "end": len(r.bufferText)}, nil
@@ -165,7 +169,10 @@ func (p *Plugin) reconvertAt(_ context.Context, _ sdk.Host, args []any) (any, er
 // line): a word of a phrase converted whole ({"part": its index and reading,
 // for the function "reconvertPart", "start" and "end": its bytes, which that
 // replaces); the conversion it is in, as reconvertAt; or, for kana only, its
-// reading ({"kana": the hiragana}, for the function "convertKana"); or {}.
+// reading ({"kana": the hiragana}, for the function "convertKana"); or
+// another text with the readings that the dictionaries have for it ({"text":
+// it, its okurigana and its readings, for the function "reconvertText",
+// "start" and "end": its bytes, which that replaces}); or {}.
 func (p *Plugin) reconvertRange(ctx context.Context, _ sdk.Host, args []any) (any, error) {
 	var bufnr, lnum, start, end int
 	var line string
@@ -189,7 +196,20 @@ func (p *Plugin) reconvertRange(ctx context.Context, _ sdk.Host, args []any) (an
 	if kana, ok := toHiragana(line[start:end]); ok {
 		return map[string]any{"kana": kana}, nil
 	}
-	return map[string]any{}, nil
+	return p.reconvertText(ctx, line, start, end), nil
+}
+
+// reconvertText is what reconvertRange tells of a text not converted here:
+// written before, or pasted.
+func (p *Plugin) reconvertText(ctx context.Context, line string, start, end int) map[string]any {
+	t, ok := p.lib.readingsOf(ctx, line, start, end)
+	if !ok {
+		return map[string]any{}
+	}
+	return map[string]any{
+		"text":  append([]string{line[t.start:t.end], t.okuri}, t.readings...),
+		"start": t.start, "end": t.end,
+	}
 }
 
 // Status is what Vim tells with every key: where the input goes and what
@@ -481,7 +501,7 @@ func (p *Plugin) switchEnabled(ctx context.Context, h sdk.Host, fn string, keys 
 	return "handleKey", Result{}, false
 }
 
-// runEdit runs "convertKana", "reconvert" and "reconvertPart", which edit the text typed:
+// runEdit runs "convertKana", "reconvert", "reconvertPart" and "reconvertText", which edit the text typed:
 // ok is whether fn is one of them.
 func (p *Plugin) runEdit(fn string, keys []string) (_ Result, ok bool) {
 	c := p.c
@@ -496,6 +516,10 @@ func (p *Plugin) runEdit(fn string, keys []string) (_ Result, ok bool) {
 			i, _ = strconv.Atoi(keys[0])
 		}
 		reconvert(c, i)
+	case "reconvertText":
+		if len(keys) > 2 {
+			reconvertText(c, keys[0], keys[1], keys[2:])
+		}
 	case "reconvertPart":
 		if len(keys) == 5 {
 			i, _ := strconv.Atoi(keys[0])
@@ -506,7 +530,10 @@ func (p *Plugin) runEdit(fn string, keys []string) (_ Result, ok bool) {
 	default:
 		return Result{}, false
 	}
-	return p.result(c.output()), true
+	p.showChoosing()
+	res := p.result(c.output())
+	res.Registering = c.registering()
+	return res, true
 }
 
 // apply runs fn ("handleKey" or a function) for each key, once with none
