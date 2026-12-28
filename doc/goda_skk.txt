@@ -925,6 +925,77 @@ sweet.New({params})                                           *goda-skk-sweet*
 		Candidates: 10, CompleteLength: 3}))),
 <
 
+llama.New({params})                                           *goda-skk-llama*
+		A language model of kana-kanji conversion in a GGUF file, run
+		by llama-server of llama.cpp
+		("https://github.com/ggml-org/llama.cpp"); package
+		github.com/Shougo/goda-skk.vim/dictionary/llama.  Another
+		model is another file given to llama-server: zenz-v3.1,
+		zenz-v3.2 and nagamochi of Miwa-Keita share the default Prompt.
+		It has two uses:
+		- Wrapped with |goda-skk-blend| or |goda-skk-rerank|, it
+		  orders the candidates of the dictionaries before it, with
+		  or without okurigana, by the text before the reading.
+		  One request scores all of them.
+		- Wrapped with |goda-skk-fallback|, it converts the readings
+		  they do not have, as one phrase, into one candidate.
+>go
+	StudyFile: "~/.skk-study",
+	Dictionaries: []engine.Dictionary{
+		engine.NewJisyo("~/.skk/SKK-JISYO.L", ""),
+		engine.Blend(llama.New(llama.Params{}), 1),
+		engine.Fallback(engine.NoLearn(llama.New(llama.Params{}))),
+	},
+<
+		{params} (llama.Params):
+		URL		llama-server (default llama.DefaultURL,
+				"http://127.0.0.1:8080")
+		Prompt		makes what the model continues with the
+				conversion, for a model that wants another
+				form: func(reading, before string) string
+				(default llama.Zenz, that of zenz-v3 and
+				nagamochi)
+		ContextLength, CompleteLength, Timeout
+				as those of |goda-skk-convserver|
+		A server that is down, slow or still loading gives nothing,
+		as that of |goda-skk-convserver|.
+		On Linux, tools/llama-server.sh of goda-skk.vim clones
+		llama.cpp (into ~/.cache/goda-skk/llama.cpp, or the directory
+		given), builds llama-server for this CPU, downloads a model
+		(checked by its SHA-256), both in
+		~/.local/share/goda-skk/llama, and starts it when you log in
+		as a user service of systemd (git, cmake, a C++ compiler and
+		curl):
+>sh
+	sh tools/llama-server.sh
+	sh tools/llama-server.sh --model nagamochi-v1
+	sh tools/llama-server.sh --model ~/another.gguf
+<
+		The model is zenz-v3.1-small at first, then the one in use
+		unless told; the others are zenz-v3.2-small and
+		nagamochi-v1.  With "--port 8081", give the URL
+		"http://127.0.0.1:8081".  Run it again to update llama.cpp,
+		or with "--uninstall" to remove the service and
+		llama-server.  Its log: `journalctl --user -u goda-skk-llama`.
+		To run llama-server another way, give it "--cache-ram 0
+		--ctx-checkpoints 2", without which it keeps up to 8 GB of the
+		texts of before, and for the files of zenz "--override-kv
+		tokenizer.ggml.pre=str:default,tokenizer.ggml.eos_token_id=int:3",
+		without which it does not read them.
+		The first candidates right, with SKK-JISYO.L, StudyFile,
+		Blend of weight 1 and |goda-skk-stats| of weight 0.5, for
+		ja-homophone-bench (wikipedia.jsonl and ijidokun.jsonl) and
+		"こころ", "人間失格" and "坊っちゃん" (one word in 8 of the
+		novels), and the time of a word (median, 4 cores):
+			sweet-server, zenz-v3.1-small
+				85.7% 73.1% 91.1% 89.8% 86.7%
+			zenz-v3.1-small	88.0% 76.2% 91.7% 90.6% 87.7%	30 ms
+			zenz-v3.2-small	86.8% 77.0% 91.9% 90.8% 88.1%	30 ms
+			nagamochi-v1	89.0% 79.5% 92.0% 90.9% 88.0%	48 ms
+		With TypoCorrection, which scores several readings, a
+		correction takes about 60 ms with zenz-v3.1-small and 150 with
+		nagamochi-v1.
+
 stats.New({params})                                           *goda-skk-stats*
 		Statistics of the Japanese Wikipedia, for |goda-skk-blend|,
 		without a server; package
@@ -994,8 +1065,8 @@ engine.NoLearn({dictionary})                                *goda-skk-nolearn*
 		{dictionary} whose candidates are not learned in the user
 		dictionary when they are confirmed, unless a dictionary
 		that is not NoLearn gives them too; a word registered is
-		learned.  Wrap |goda-skk-karukan|, |goda-skk-sweet| or
-		|goda-skk-google| with it: the phrases they convert would
+		learned.  Wrap |goda-skk-karukan|, |goda-skk-sweet|,
+		|goda-skk-llama| or |goda-skk-google| with it: the phrases they convert would
 		fill the user dictionary with entries used once.
 
 engine.Fallback({dictionary})                              *goda-skk-fallback*
@@ -1035,9 +1106,9 @@ engine.Rerank({dictionary}, {margin})                        *goda-skk-rerank*
 		never); the others stay in the order learned.
 		{dictionary} is an engine.RankDictionary
 		(|goda-skk-context|): |goda-skk-karukan|, best with a model
-		of zenz-v3.2 (|goda-skk-zenz|), or |goda-skk-sweet| (after
-		Sweet IME 2.2.0) with zenz-v3.1-small, whose scores are log
-		probabilities.  With OkuriAri, it orders the readings with
+		of zenz-v3.2 (|goda-skk-zenz|), |goda-skk-sweet| (after
+		Sweet IME 2.2.0) with zenz-v3.1-small, or |goda-skk-llama|,
+		whose scores are log probabilities.  With OkuriAri, it orders the readings with
 		okurigana too.  With SKK-JISYO.L, OkuriAri, the first
 		candidates right (ja-homophone-bench's homophones in
 		wikipedia.jsonl, after its training sentences, and "こころ"
@@ -1174,8 +1245,9 @@ stays in them. >go
 	word, before string) ([]string, error)
 <
 The text may be anything in the buffer: a password, a secret.  Only
-|goda-skk-karukan|, which keeps it on the local machine unless told
-otherwise, is one; |goda-skk-google| is not told it, and neither is
+|goda-skk-karukan|, |goda-skk-sweet|, |goda-skk-convserver| and
+|goda-skk-llama|, which keep it on the local machine unless told
+otherwise, are; |goda-skk-google| is not told it, and neither is
 |goda-skk-skkserv|, whose protocol has no room for it.  Write a
 ContextDictionary that sends it out of the machine only knowing that.
 
