@@ -1066,8 +1066,9 @@ engine.NoLearn({dictionary})                                *goda-skk-nolearn*
 		dictionary when they are confirmed, unless a dictionary
 		that is not NoLearn gives them too; a word registered is
 		learned.  Wrap |goda-skk-karukan|, |goda-skk-sweet|,
-		|goda-skk-llama| or |goda-skk-google| with it: the phrases they convert would
-		fill the user dictionary with entries used once.
+		|goda-skk-llama| or |goda-skk-google| with it: the phrases
+		they convert would fill the user dictionary with entries used
+		once.
 
 engine.Fallback({dictionary})                              *goda-skk-fallback*
 		{dictionary} looked up only when the dictionaries before
@@ -1077,6 +1078,16 @@ engine.Fallback({dictionary})                              *goda-skk-fallback*
 		|goda-skk-google| is asked only for the readings they do
 		not have: a conversion of a reading they have does not
 		wait for the response of karukan or Google.
+		A server leaves the words it does not know in kana.  After
+		its first candidate comes the same with those that the
+		dictionary files or the user dictionary have converted:
+		"すもももももももものうち" also gives "李も桃も桃のうち", and a
+		word registered is converted in a phrase too.  Each is
+		converted as if typed alone after the text before it.  Only
+		where the kana between two kanji are such words (one of 3 kana
+		or more) and particles or the like, as a piece of a verb may
+		look like a word: of the 200 phrases of AJIMEE-Bench, 6 to 12
+		get this candidate.
 
 engine.Prefer({dictionary})                                  *goda-skk-prefer*
 		{dictionary} whose first candidate comes first, before

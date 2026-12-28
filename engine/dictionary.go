@@ -420,6 +420,9 @@ func (l *library) lookupWith(ctx context.Context, typ HenkanType, word, okuri st
 	if !blocksOnly && !blended {
 		f.out = l.study.apply(x.beforeText, typ, word, f.out)
 	}
+	if fellBack && !blocksOnly && typ == OkuriNasi {
+		q.convertPhrase(ctx, &f, &x)
+	}
 	// Pinned and demoted, whatever all those say.
 	f.out = l.order.apply(typ, word, f.out)
 	l.remember(typ, word, x.unlearned(f.out), true)
@@ -749,6 +752,28 @@ func (q *lookupQuery) reorder(f *lookupFound, x *lookupScratch, out []string) {
 	for i, c := range f.out {
 		x.seen[candidateWord(c)] = i
 	}
+}
+
+// convertPhrase puts, after the first candidate of a Fallback dictionary,
+// the same with the words left in kana converted (library.convertPhrase);
+// of the reading, when it gave none (that is what it gave, or it did not
+// answer). It is learned only if the first one is.
+func (q *lookupQuery) convertPhrase(ctx context.Context, f *lookupFound, x *lookupScratch) {
+	first := q.word
+	if len(f.out) > 0 {
+		first = candidateWord(f.out[0])
+	}
+	c := q.l.convertPhrase(ctx, first, x.beforeText())
+	if c == "" || slices.ContainsFunc(f.out, func(o string) bool { return candidateWord(o) == c }) {
+		return // the server knows it, and its place
+	}
+	if f.trace != nil {
+		f.trace.sources[c] = []string{"phrase"}
+	}
+	if x.learned[first] {
+		x.learned[c] = true
+	}
+	f.out = slices.Insert(f.out, min(1, len(f.out)), encodeField(c))
 }
 
 // putPreferredFirst moves the word preferred to the top, unless the user
