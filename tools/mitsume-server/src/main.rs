@@ -6,6 +6,7 @@
 //!     POST /api/kanji/convert {"hiragana", "context", "num_candidates"}
 //!                             -> {"candidates", "candidate_tokens": [{"text", "score"}]}
 //!     POST /api/kanji/rank    {"hiragana", "context", "candidates"} -> {"scores"}
+//!     POST /api/kanji/readings {"text", "readings", "context", "after"} -> {"scores"}
 //!     GET  /health            200 once the model is read
 
 use mitsume_core::lm_plan::ThreeTierConfig;
@@ -23,6 +24,8 @@ const FINALISTS: usize = 5;
 const MAX_READING: usize = 100;
 const MAX_CONTEXT: usize = 120;
 const MAX_CANDIDATES: usize = 200;
+/// How many conversions of a reading tell how likely it is.
+const CONVERSIONS: usize = 3;
 const MAX_BODY: u64 = 1 << 20;
 
 type Reply = Result<Value, (u16, String)>;
@@ -86,22 +89,39 @@ fn answer(rt: &mut GgmlRuntime, request: &mut Request) -> Reply {
         (Method::Get, "/health") => return Ok(json!({ "status": "ok" })),
         (Method::Post, "/api/kanji/convert") => convert,
         (Method::Post, "/api/kanji/rank") => rank,
+        (Method::Post, "/api/kanji/readings") => readings,
         _ => return Err((404, "no such request".into())),
     };
     let mut body = String::new();
     request.as_reader().take(MAX_BODY).read_to_string(&mut body).map_err(|e| (400, e.to_string()))?;
     let q: Value = serde_json::from_str(&body).map_err(|e| (400, e.to_string()))?;
-    let reading = q["hiragana"].as_str().ok_or((400, "no hiragana".to_string()))?;
-    if reading.chars().count() > MAX_READING {
-        return Err((400, "the reading is too long".into()));
-    }
     let context = q["context"].as_str().unwrap_or("");
     let skip = context.chars().count().saturating_sub(MAX_CONTEXT);
     let context: String = context.chars().skip(skip).collect();
-    run(rt, &q, &context, reading)
+    run(rt, &q, &context)
 }
 
-fn convert(rt: &mut GgmlRuntime, q: &Value, context: &str, reading: &str) -> Reply {
+/// The field name of q, a reading or a text.
+fn field<'a>(q: &'a Value, name: &str) -> Result<&'a str, (u16, String)> {
+    let s = q[name].as_str().ok_or((400, format!("no {name}")))?;
+    if s.chars().count() > MAX_READING {
+        return Err((400, format!("{name} is too long")));
+    }
+    Ok(s)
+}
+
+/// The field name of q, a list of strings that are not empty.
+fn list<'a>(q: &'a Value, name: &str) -> Result<Vec<&'a str>, (u16, String)> {
+    let all = q[name].as_array().ok_or((400, format!("no {name}")))?;
+    let texts: Vec<&str> = all.iter().filter_map(|c| c.as_str().filter(|c| !c.is_empty())).collect();
+    if texts.len() != all.len() || texts.len() > MAX_CANDIDATES {
+        return Err((400, format!("{name} that are empty, no strings or too many")));
+    }
+    Ok(texts)
+}
+
+fn convert(rt: &mut GgmlRuntime, q: &Value, context: &str) -> Reply {
+    let reading = field(q, "hiragana")?;
     if reading.is_empty() {
         return Ok(json!({ "candidates": [] }));
     }
@@ -112,12 +132,9 @@ fn convert(rt: &mut GgmlRuntime, q: &Value, context: &str, reading: &str) -> Rep
     Ok(json!({ "candidates": texts, "candidate_tokens": tokens }))
 }
 
-fn rank(rt: &mut GgmlRuntime, q: &Value, context: &str, reading: &str) -> Reply {
-    let list = q["candidates"].as_array().ok_or((400, "no candidates".to_string()))?;
-    let texts: Vec<&str> = list.iter().filter_map(|c| c.as_str().filter(|c| !c.is_empty())).collect();
-    if texts.len() != list.len() || texts.len() > MAX_CANDIDATES {
-        return Err((400, "candidates that are empty, no strings or too many".into()));
-    }
+fn rank(rt: &mut GgmlRuntime, q: &Value, context: &str) -> Reply {
+    let reading = field(q, "hiragana")?;
+    let texts = list(q, "candidates")?;
     // A character that the model does not know has no score that says anything.
     let unknown = rt.engine.vocab().id('\u{ffff}');
     let known: Vec<bool> = texts.iter().map(|t| rt.engine.vocab().encode(t).all(|id| id != unknown)).collect();
@@ -166,6 +183,44 @@ fn scores(rt: &mut GgmlRuntime, context: &str, reading: &str, texts: &[&str]) ->
         }
     }
     Ok(fused)
+}
+
+/// Which reading text has between context and after, the reading of what comes next. The models know no readings, so
+/// that a reading is as likely as, together,
+/// - it is as a text in hiragana,
+/// - the pruner has text for it,
+/// - what it converts to is: 原稿 for げんこう, where 現行, the text, is wrong.
+fn readings(rt: &mut GgmlRuntime, q: &Value, context: &str) -> Reply {
+    let text = field(q, "text")?;
+    let after = q["after"].as_str().unwrap_or("");
+    let readings = list(q, "readings")?;
+    let whole: Vec<String> = readings.iter().map(|r| format!("{r}{after}")).collect();
+    if whole.iter().any(|w| w.chars().count() > MAX_READING) {
+        return Err((400, "a reading is too long".into()));
+    }
+    let mut scores = vec![];
+    for (reading, whole) in readings.iter().zip(&whole) {
+        scores.push(score_reading(rt, context, text, reading, whole).map_err(|e| (500, e))?);
+    }
+    Ok(json!({ "scores": scores }))
+}
+
+fn score_reading(rt: &mut GgmlRuntime, context: &str, text: &str, reading: &str, whole: &str) -> Result<f32, String> {
+    /// The least that the pruner says of text: it does not have all the words.
+    const UNKNOWN: f32 = -12.0;
+    let known = pruner(rt, context, reading)?.get(text).copied().unwrap_or(UNKNOWN).max(UNKNOWN);
+    // The forward model alone is enough to find them.
+    let gate = rt.opts.rev_gate.replace(0.0);
+    let converted = rt.convert(context, whole, CONVERSIONS);
+    rt.opts.rev_gate = gate;
+    let (conversions, _) = converted?;
+    // The reading itself first.
+    let texts: Vec<&str> = std::iter::once(whole).chain(conversions.iter().map(|c| c.text.as_str())).collect();
+    let scores: Vec<f32> = rt.score_texts(context, &texts, false)?.iter().map(|s| s[0]).collect();
+    let best = scores[1..].iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    // The logarithm of the sum of their probabilities.
+    let sum = if best.is_finite() { best + scores[1..].iter().map(|s| (s - best).exp()).sum::<f32>().ln() } else { scores[0] };
+    Ok(scores[0] + known + sum)
 }
 
 /// The scores that the pruner, which knows the reading, gives to the words of all of it.

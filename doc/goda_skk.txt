@@ -901,7 +901,7 @@ convserver.New({params})                                 *goda-skk-convserver*
 		  {"candidates": []}.
 		- Answer in 0.1 seconds or so: a conversion waits for it, up
 		  to Timeout.
-		tools/mitsume-server/src/main.rs is a server with the first two.
+		tools/mitsume-server/src/main.rs is a server with all three.
 
 mitsume-server                                              *goda-skk-mitsume*
 		Mitsume v1 medium, a model of kana-kanji conversion
@@ -941,6 +941,16 @@ mitsume-server                                              *goda-skk-mitsume*
 		about 600 MB of memory (900 MB while it starts).  About a
 		tenth of what Mitsume was trained with is from Wikipedia, and
 		so are the sentences of the first number.
+		It chooses the reading of a text too, right for 378 of 433
+		texts with several readings, in 0.16 seconds, against 361 with
+		zenz-v3.1-small and 250 with the order of the dictionaries.
+		With DoubtMargin 1, it marks a word in 63% of the phrases that
+		zenz-v3.1-small converted wrong, and in 10% of the right ones,
+		but only in 32% of those that it converted wrong itself: a
+		model seldom doubts what it wrote.  So convert the phrases
+		with another one (|goda-skk-sweet|) for the marks, or with
+		this one for fewer wrong phrases (109 of 634, against 169 of
+		631).
 
 karukan.New({params})                                       *goda-skk-karukan*
 		Neural kana-kanji conversion by karukan-server of karukan
