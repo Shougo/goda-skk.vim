@@ -122,6 +122,8 @@ func TestLookup(t *testing.T) {
 		{"補完候補", "eos", []string{"補完候補"}},
 		{"補完補完補完", "limit", nil},
 		{"ほかんこうほ", "eos", nil}, // the reading
+		{"ホカンコウホ", "eos", nil},
+		{"ホカンこうほ", "eos", []string{"ホカンこうほ"}},
 		{"補完\uEE08", "eos", nil},
 		{"", "eos", nil},
 	} {

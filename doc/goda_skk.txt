@@ -785,7 +785,9 @@ google.New({params})                                         *goda-skk-google*
 		(|goda-skk-context|).  {params} (google.Params):
 		Timeout		for a request (default 500 milliseconds)
 		URL		the API (default google.DefaultURL)
-		A request not answered in time gives nothing.
+		A request not answered in time gives nothing.  Its candidates
+		in hiragana only or katakana only are left out, as those of
+		|goda-skk-convserver|.
 
 convserver.New({params})                                 *goda-skk-convserver*
 		A server of kana-kanji conversion with the API of
@@ -803,6 +805,11 @@ convserver.New({params})                                 *goda-skk-convserver*
 		It converts readings without okurigana as one phrase (with
 		OkuriAri, those with okurigana too), and completes the
 		reading typed with its conversion (with CompleteLength).
+		What it gives in hiragana only or katakana only for a reading
+		in kana ("コンピュータ") is no candidate: "q" types katakana,
+		and the word can be registered.  Both together ("サボった")
+		are one, and those of the dictionary files and the user
+		dictionary stay.
 		{params} (convserver.Params):
 		URL		the server (default convserver.DefaultURL,
 				"http://127.0.0.1:3000")
@@ -1102,7 +1109,8 @@ llama.New({params})                                           *goda-skk-llama*
 		  or without okurigana, by the text before the reading.
 		  One request scores all of them.
 		- Wrapped with |goda-skk-fallback|, it converts the readings
-		  they do not have, as one phrase, into one candidate.
+		  they do not have, as one phrase, into one candidate, or none
+		  when it is left out (as |goda-skk-convserver|).
 		- With any of these, <Plug>(goda-skk-reconvert) of a text with
 		  several readings chooses among them by the text before and
 		  after it: a request for each reading.

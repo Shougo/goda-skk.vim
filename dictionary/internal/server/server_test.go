@@ -50,6 +50,36 @@ func TestPost(t *testing.T) {
 	}
 }
 
+func TestConverted(t *testing.T) {
+	for _, tc := range []struct {
+		reading, c string
+		want       bool
+	}{
+		{"かんじ", "漢字", true},
+		{"かんじ", "", false},
+		{"かんじ", "かんじ", false},
+		{"かんじ", "カンジ", false},
+		{"こんぴゅーたー", "コンピューター", false},
+		{"こんぴゅーたー", "ｺﾝﾋﾟｭｰﾀｰ", false},
+		{"さぼった", "サボった", true},
+		{"てれびとらじお", "テレビとラジオ", true},
+		{"こんにちわ", "こんにちは", false},
+		{"すごい、すごい！", "スゴイ、スゴイ！", false},
+		{"すごい、すごい！", "スゴイ、すごい！", true},
+		{"らーめん", "らーめん。", false},
+		{"てれびをみる", "テレビを見る", true},
+		{"10ぱーせんと", "10パーセント", true},
+		{"てぃーしゃつ", "Tシャツ", true},
+		{"きろ", "㌔", true},
+		{"から", "〜", true},
+		{"file", "ファイル", true},
+	} {
+		if got := Converted(tc.reading, tc.c); got != tc.want {
+			t.Errorf("%s of %s: %v", tc.c, tc.reading, got)
+		}
+	}
+}
+
 func TestPostSlow(t *testing.T) {
 	done := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-done }))

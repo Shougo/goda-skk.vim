@@ -109,6 +109,53 @@ func TestLookup(t *testing.T) {
 	}
 }
 
+// The candidates in katakana only are none, but LookupRank has their scores
+// for those of another dictionary.
+func TestKana(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req request
+		json.NewDecoder(r.Body).Decode(&req)
+		switch req.Hiragana {
+		case "がす":
+			w.Write([]byte(`{"candidates":["ガス","瓦斯","がす"],"candidate_tokens":[{"text":"ガス","score":-1},{"text":"瓦斯","score":-9}]}`))
+		case "かす":
+			w.Write([]byte(`{"candidates":["貸す","カス"],"candidate_tokens":[{"text":"貸す","score":-1},{"text":"カス","score":-9}]}`))
+		case "さぼった":
+			w.Write([]byte(`{"candidates":["サボった","サボッタ"]}`))
+		default:
+			w.Write([]byte(`{"candidates":["コンピュータ"]}`))
+		}
+	}))
+	defer srv.Close()
+	d := New(Params{URL: srv.URL, CompleteLength: 2})
+	ctx := t.Context()
+	for _, tc := range []struct {
+		word string
+		want []string
+		sure bool
+	}{
+		{"がす", []string{"瓦斯"}, false},
+		{"かす", []string{"貸す"}, true},
+		{"さぼった", []string{"サボった"}, true},
+		{"こんぴゅーた", nil, false},
+	} {
+		if cs, err := d.Lookup(ctx, engine.OkuriNasi, tc.word); err != nil || !slices.Equal(cs, tc.want) {
+			t.Errorf("lookup %s: %q %v", tc.word, cs, err)
+		}
+		if cs, sure, err := d.LookupSure(ctx, engine.OkuriNasi, tc.word, "", "前"); err != nil || !slices.Equal(cs, tc.want) || sure != tc.sure {
+			t.Errorf("sure %s: %q %v %v", tc.word, cs, sure, err)
+		}
+		es, err := d.CompleteContext(ctx, tc.word, "")
+		if err != nil || len(es) != min(1, len(tc.want)) || (len(es) > 0 && !slices.Equal(es[0].Candidates, tc.want)) {
+			t.Errorf("complete %s: %v %v", tc.word, es, err)
+		}
+	}
+	if rs, err := d.LookupRank(ctx, engine.OkuriNasi, "がす", "", "前"); err != nil ||
+		!slices.Equal(rs, []engine.Ranked{{Candidate: "ガス", Score: -1}, {Candidate: "瓦斯", Score: -9}}) {
+		t.Errorf("rank: %v %v", rs, err)
+	}
+}
+
 func TestDefaults(t *testing.T) {
 	var got request
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

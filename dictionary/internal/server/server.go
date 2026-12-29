@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 // retryAfter is how long a server that could not be reached is left alone.
@@ -159,3 +160,28 @@ func Tail(s string, n int) string {
 // IsPrivate reports whether r is of the Private Use Area, where models of
 // kana-kanji conversion have their control characters.
 func IsPrivate(r rune) bool { return r >= 0xE000 && r <= 0xF8FF }
+
+// Converted reports whether c, which a model or a server gave for reading,
+// is a candidate of it: not reading itself, nor anything else in hiragana
+// only or katakana only (コンピュータ), which SKK types without a conversion
+// ("q" for katakana). Both together are one (サボった), and a reading without
+// kana ("file" of the abbrev mode) has ファイル.
+func Converted(reading, c string) bool {
+	return c != "" && c != reading &&
+		!((only(c, isHiragana) || only(c, isKatakana)) &&
+			strings.ContainsFunc(reading, func(r rune) bool { return isHiragana(r) || isKatakana(r) }))
+}
+
+// only reports whether s is of the letters is, but for "ー" and punctuation.
+func only(s string, is func(rune) bool) bool {
+	return strings.ContainsFunc(s, is) &&
+		!strings.ContainsFunc(s, func(r rune) bool { return !is(r) && r != 'ー' && !unicode.IsPunct(r) })
+}
+
+func isHiragana(r rune) bool { return unicode.IsLetter(r) && unicode.Is(unicode.Hiragana, r) }
+
+// isKatakana reports whether r is katakana, half-width too, and not a symbol
+// made of it (㌔).
+func isKatakana(r rune) bool {
+	return unicode.IsLetter(r) && unicode.Is(unicode.Katakana, r) || r == 'ｰ' || r == 'ﾞ' || r == 'ﾟ'
+}

@@ -20,8 +20,10 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
+	"github.com/Shougo/goda-skk.vim/dictionary/internal/server"
 	"github.com/Shougo/goda-skk.vim/engine"
 )
 
@@ -101,7 +103,7 @@ func (d *Dictionary) Lookup(ctx context.Context, typ engine.HenkanType, word str
 	if err := json.Unmarshal(phrases[0][1], &cs); err != nil {
 		return nil, fmt.Errorf("google: %w", err)
 	}
-	return cs, nil
+	return slices.DeleteFunc(cs, func(c string) bool { return !server.Converted(word, c) }), nil
 }
 
 // Complete gives nothing: the API does not complete.

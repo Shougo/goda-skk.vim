@@ -199,6 +199,15 @@ type scored struct {
 	known bool
 }
 
+// converted are the candidates of cs for reading, without those in hiragana
+// only or katakana only (server.Converted): convert keeps them for LookupRank,
+// as another dictionary may have them.
+func converted(reading string, cs []scored) []string {
+	return texts(slices.DeleteFunc(slices.Clone(cs), func(c scored) bool {
+		return !server.Converted(reading, c.text)
+	}))
+}
+
 // texts are the candidates of cs.
 func texts(cs []scored) []string {
 	var out []string
@@ -222,7 +231,7 @@ func (d *Dictionary) LookupContext(ctx context.Context, typ engine.HenkanType, w
 		return nil, nil
 	}
 	cs, err := d.convert(ctx, word, before)
-	return texts(cs), err
+	return converted(word, cs), err
 }
 
 // LookupOkuri asks for the candidates of the stem of word with okuri, the
@@ -245,7 +254,12 @@ func (d *Dictionary) LookupSure(ctx context.Context, typ engine.HenkanType, word
 	}
 	sure := len(cs) < 2 || !cs[0].known || !cs[1].known ||
 		cs[0].score-cs[1].score >= *d.p.Margin
-	return texts(cs), sure, err
+	if typ == engine.OkuriAri {
+		return texts(cs), sure, err
+	}
+	// Sure of one left out, it is not of the candidate after it.
+	sure = sure && (len(cs) == 0 || server.Converted(word, cs[0].text))
+	return converted(word, cs), sure, err
 }
 
 // LookupRank is LookupSure with the scores of the candidates (NaN where
@@ -436,11 +450,12 @@ func (d *Dictionary) CompleteContext(ctx context.Context, reading, before string
 		strings.Contains(reading, "#") {
 		return nil, nil
 	}
-	cs, err := d.convert(ctx, reading, before)
+	scored, err := d.convert(ctx, reading, before)
+	cs := converted(reading, scored)
 	if len(cs) == 0 {
 		return nil, err
 	}
-	return []engine.Entry{{Word: reading, Candidates: texts(cs)}}, err
+	return []engine.Entry{{Word: reading, Candidates: cs}}, err
 }
 
 var (

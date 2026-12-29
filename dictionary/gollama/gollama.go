@@ -40,6 +40,7 @@ import (
 	llama "github.com/goccy/go-llama"
 
 	"github.com/Shougo/goda-skk.vim/dictionary/internal/model"
+	"github.com/Shougo/goda-skk.vim/dictionary/internal/server"
 	"github.com/Shougo/goda-skk.vim/engine"
 )
 
@@ -464,7 +465,7 @@ func (d *Dictionary) LookupContext(ctx context.Context, typ engine.HenkanType, w
 		return err
 	})
 	// A conversion cut at the length, or in time, went wrong.
-	if err != nil || r.Reason != llama.StopEOS || r.Text == word || !model.Writable(r.Text) {
+	if err != nil || r.Reason != llama.StopEOS || !server.Converted(word, r.Text) || !model.Writable(r.Text) {
 		return nil, err
 	}
 	return []string{r.Text}, nil

@@ -28,7 +28,7 @@ func TestLookup(t *testing.T) {
 		mu.Unlock()
 		switch r.URL.Query().Get("text") {
 		case "かんじ,":
-			w.Write([]byte(`[["かんじ",["漢字","感じ","幹事"]]]`))
+			w.Write([]byte(`[["かんじ",["漢字","感じ","幹事","かんじ","カンジ"]]]`))
 		case "おそい,":
 			time.Sleep(300 * time.Millisecond)
 			w.Write([]byte(`[["おそい",["遅い"]]]`))

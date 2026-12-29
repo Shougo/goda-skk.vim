@@ -146,6 +146,8 @@ func TestLookup(t *testing.T) {
 		{"補完補完補完", llama.StopLength, nil},
 		{"補完", llama.StopInterrupted, nil},
 		{"ほかんこうほ", llama.StopEOS, nil}, // the reading
+		{"ホカンコウホ", llama.StopEOS, nil},
+		{"ホカンこうほ", llama.StopEOS, []string{"ホカンこうほ"}},
 		{"補完\uEE08", llama.StopEOS, nil},
 		{"", llama.StopEOS, nil},
 	} {

@@ -279,7 +279,7 @@ func (d *Dictionary) LookupContext(ctx context.Context, typ engine.HenkanType, w
 	// No longer than the reading, but for the likes of 𠮟 and "AI".
 	r, ok, err := d.complete(ctx, word, before, len(word)+8, nil)
 	// A conversion cut at the length ("limit") went wrong.
-	if !ok || r.StopType == "limit" || r.Content == word || !model.Writable(r.Content) {
+	if !ok || r.StopType == "limit" || !server.Converted(word, r.Content) || !model.Writable(r.Content) {
 		return nil, err
 	}
 	return []string{r.Content}, nil
