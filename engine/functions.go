@@ -450,7 +450,9 @@ func (s *state) backToReading() {
 // that only a Fallback dictionary converts (dictionary/karukan, which
 // converts any reading) gets them after its first candidate, or before it
 // for a short reading (Config.TypoFirstLength) a key off, unless it is a
-// verb or an adjective typed without its okurigana (library.inflected).
+// verb or an adjective typed without its okurigana (library.inflected), a
+// reading confirmed as it is before (typoFixes.isMeant), or one with a
+// candidate pinned, which stays first.
 func typoCandidates(c *Context, fellBack bool) {
 	s := &c.state
 	if s.mode != modeOkuriNasi || s.affix != affixNone || s.directInput {
@@ -460,10 +462,11 @@ func typoCandidates(c *Context, fellBack bool) {
 	if !ok {
 		return
 	}
-	pos := min(1, len(s.candidates))
+	pinned := c.pinnedFirst()
+	pos := max(min(1, len(s.candidates)), pinned)
 	readings := c.lib.typoReadings(c.ctx, s.table, raw, s.word, typoMaxRanked, true)
 	if fellBack && len(readings) > 0 && !readings[0].twoKeys && c.cfg.typoFirst(s.word) &&
-		!c.lib.inflected(c.ctx, s.word) {
+		pinned == 0 && !c.lib.typoFixes.isMeant(s.word) && !c.lib.inflected(c.ctx, s.word) {
 		// A short reading a key off one of the dictionaries: more likely
 		// a typo than a word only the Fallback dictionary knows. The
 		// fix learned (typoFixCandidate) stays first of them.
@@ -492,6 +495,18 @@ func typoCandidates(c *Context, fellBack bool) {
 		s.insertCandidates(pos, r.reading, cands)
 		pos += len(cands)
 	}
+}
+
+// pinnedFirst is how many of the first candidates are pinned: the
+// corrections of a typo come after them.
+func (c *Context) pinnedFirst() int {
+	s := &c.state
+	order := c.lib.order.orders()
+	n := 0
+	for n < len(s.candidates) && order(s.mode.henkanType(), s.word, candidateWord(s.candidates[n])) == OrderPin {
+		n++
+	}
+	return n
 }
 
 // onlyLearned reports whether the candidates of the reading converted are

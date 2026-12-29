@@ -3,6 +3,7 @@ package engine
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -22,6 +23,11 @@ import (
 // the reading itself confirmed instead halves its count, and a count of 0
 // forgets it (as the typos fixed by the user in Mozlumi,
 // src/prediction/typo_self_fix_store.h).
+//
+// A reading that no dictionary has, confirmed as it is though it was
+// corrected, is kept too, as its own fix: it was meant (a name that only a
+// server knows), and the corrections do not come before it again
+// (Config.TypoFirstLength). NoLearn keeps it out of the user dictionary.
 
 // typoFixFirst is how many times a fix is chosen before it comes first.
 const typoFixFirst = 3
@@ -123,8 +129,23 @@ func (f *typoFixes) report(err error) {
 	}
 }
 
-// find is the fix of the reading typed.
+// find is the fix of the reading typed (none for one meant).
 func (f *typoFixes) find(typed string) (typoFix, bool) {
+	e, ok := f.entry(typed)
+	if !ok || e.Fix == typed {
+		return typoFix{}, false
+	}
+	return e, true
+}
+
+// isMeant reports whether the reading typed was confirmed as it is, and no
+// fix of it chosen since.
+func (f *typoFixes) isMeant(typed string) bool {
+	e, ok := f.entry(typed)
+	return ok && e.Fix == typed
+}
+
+func (f *typoFixes) entry(typed string) (typoFix, bool) {
 	if f == nil {
 		return typoFix{}, false
 	}
@@ -133,6 +154,15 @@ func (f *typoFixes) find(typed string) (typoFix, bool) {
 	f.load()
 	e, ok := f.entries[typed]
 	return e, ok
+}
+
+// meant keeps that word was confirmed for the reading typed as it is,
+// unless a fix of it is still learned.
+func (f *typoFixes) meant(typed, word string) {
+	if _, ok := f.entry(typed); f == nil || ok {
+		return
+	}
+	f.learn(typed, typed, word)
 }
 
 // learn counts the word of the reading fix chosen for typed (a fix learned
@@ -263,7 +293,7 @@ func (c *Context) typoWritten(s string) {
 }
 
 // typoFixCandidate puts the word learned for the reading typed second, or
-// first once it was chosen typoFixFirst times.
+// first once it was chosen typoFixFirst times; after those pinned.
 func (c *Context) typoFixCandidate() {
 	s := &c.state
 	if s.mode != modeOkuriNasi || s.affix != affixNone {
@@ -273,9 +303,10 @@ func (c *Context) typoFixCandidate() {
 	if !ok || slices.ContainsFunc(s.candidates, func(cand string) bool { return candidateWord(cand) == e.Word }) {
 		return
 	}
-	pos := min(1, len(s.candidates))
+	pinned := c.pinnedFirst()
+	pos := max(min(1, len(s.candidates)), pinned)
 	if e.Count >= typoFixFirst {
-		pos = 0
+		pos = pinned
 	}
 	s.insertCandidates(pos, e.Fix, []string{e.Word})
 }
@@ -295,7 +326,18 @@ func (c *Context) confirmTypoFix(reading, cand string) {
 			c.lib.typoFixes.weaken(s.word)
 		}
 	}
+	if reading == s.word && len(s.readings) > 0 {
+		c.lib.typoMeant(c.ctx, c.cfg, reading, candidateWord(cand))
+	}
 	c.typoRetry = nil
+}
+
+// typoMeant is told that word was confirmed for reading as typed, though it
+// was corrected: kept where the corrections could come before it.
+func (l *library) typoMeant(ctx context.Context, cfg *Config, reading, word string) {
+	if cfg.typoFirst(reading) && !l.hasLocalReading(ctx, reading) && !l.inflected(ctx, reading) {
+		l.typoFixes.meant(reading, word)
+	}
 }
 
 // keyDistance is the edits of keys (a key changed, added, removed, or two
@@ -330,7 +372,8 @@ func keyDistance(a, b string) int {
 // TypoDone is told that a candidate of reading was chosen for the reading
 // typed, among candidates of a typo corrected (Plugin.CompleteTypo): as
 // in a conversion, a typo corrected chosen is learned in Config.TypoFile,
-// and a candidate of the reading itself weakens the fix learned for it.
+// and a candidate of the reading itself weakens the fix learned for it, or
+// tells that it was meant.
 func (p *Plugin) TypoDone(typed, reading, candidate string) {
 	f := p.lib.typoFixes
 	if f == nil || typed == "" {
@@ -338,7 +381,10 @@ func (p *Plugin) TypoDone(typed, reading, candidate string) {
 	}
 	if reading != typed {
 		f.learn(typed, reading, candidateWord(candidate))
-	} else if _, ok := f.find(typed); ok {
+		return
+	}
+	if _, ok := f.find(typed); ok {
 		f.weaken(typed)
 	}
+	p.lib.typoMeant(context.Background(), &p.cfg, typed, candidateWord(candidate))
 }

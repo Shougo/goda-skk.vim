@@ -506,7 +506,8 @@ StudyFile		Learn which candidate is confirmed after which
 			to the scores of a server.  In JSON Lines, a line
 			appended for each candidate confirmed ("" or "-"
 			for none, the default).  The candidates pinned
-			still come first.
+			still come first, before the corrections of a typo
+			too.
 
 Keymaps			Key functions by state: {"input": {"<c-l>":
 			"zenkaku"}, "henkan": {...}}; "" removes a key.
@@ -621,7 +622,10 @@ TypoFirstLength		With TypoCorrection, a reading of at most this many
 			its okurigana is no typo, when a conjugation
 			dictionary (skk-verb-adjective-dictionary) has it:
 			▽あたらしい gives 新しい of the Fallback dictionary
-			first, not 新子 of あたらし.
+			first, not 新子 of あたらし.  Once a candidate of the
+			reading itself is confirmed (a name that only a server
+			knows; kept in TypoFile), or pinned, the corrections
+			come after it.
 
 DoubtMargin		Marks the words that may be wrong in a phrase
 			converted whole, by a server, with GodaSkkDoubt
@@ -1730,7 +1734,8 @@ typo		Of "skk": when no reading of a dictionary file starts
 		the first item of the servers, which complete any reading
 		(CompleteLength of |goda-skk-karukan|), or before it for a
 		short reading (TypoFirstLength, |goda-skk-config|) that
-		the user dictionary has not learned either.  Their
+		the user dictionary has not learned either, nor was
+		confirmed as it is.  Their
 		menu is the reading corrected: ▽かんき typed "kanki": 漢字,
 		感じ and かんじ, with "→かんじ".  The reading in hiragana
 		is not learned.  Not with romaji not yet kana (▽かんk).

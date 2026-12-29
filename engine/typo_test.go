@@ -385,6 +385,75 @@ func TestTypoCorrectionLearned(t *testing.T) {
 	s.typ("<c-g>")
 }
 
+// A reading that only the Fallback dictionary knows, confirmed as it is or
+// pinned, comes before the corrections from then on.
+func TestTypoCorrectionMeant(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "SKK-JISYO.typo")
+	if err := os.WriteFile(path, []byte(";; okuri-nasi entries.\nりんし /臨死/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	typos := filepath.Join(t.TempDir(), "typo")
+	config := func() Config {
+		return Config{Dictionaries: []Dictionary{NewJisyo(path, "utf-8"), Fallback(NoLearn(convertAll{}))}, TypoCorrection: true, TypoFile: typos}
+	}
+	s := newSim(t, config())
+	conv := func(when string, want ...string) {
+		t.Helper()
+		s.typ("Rinsu ")
+		if got := s.p.c.state.candidates; !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", when, got, want)
+		}
+	}
+	// The completion puts the corrections first where the conversion does.
+	first := func(when string, want bool) {
+		t.Helper()
+		typo := s.p.CompleteTypo(t.Context(), Reading{Kana: "りんす", Raw: "rinsu"})
+		if got := s.p.TypoFirst(t.Context(), "りんす", typo); got != want || len(typo) == 0 || typo[0].Reading != "りんし" {
+			t.Errorf("%s: TypoFirst %v of %v", when, got, typo)
+		}
+	}
+	first("new", true)
+	conv("new", "臨死", "りんす!")
+	s.typ(" <c-j>")
+	first("confirmed", false)
+	conv("confirmed", "りんす!", "臨死")
+	s.typ("<c-g>")
+	// Kept in the file.
+	s = newSim(t, config())
+	conv("read again", "りんす!", "臨死")
+	// A correction chosen after all: a typo again.
+	s.typ(" <c-j>")
+	first("corrected", true)
+	conv("corrected", "臨死", "りんす!")
+	s.typ(" <c-j>")
+	conv("confirmed again", "りんす!", "臨死")
+	s.typ("<c-g>")
+
+	// Chosen in the completion.
+	s = newSim(t, Config{Dictionaries: config().Dictionaries, TypoCorrection: true})
+	s.p.TypoDone("りんす", "りんす", "りんす!")
+	conv("completed", "りんす!", "臨死")
+	s.typ("<c-g>")
+
+	// Pinned: before the fix learned, whatever it was chosen.
+	s = newSim(t, Config{Dictionaries: config().Dictionaries, TypoCorrection: true})
+	s.p.lib.order.toggle(OkuriNasi, "りんす", "りんす!", orderPin)
+	first("pinned", false)
+	conv("pinned", "りんす!", "臨死")
+	s.typ("<c-g>")
+	for range typoFixFirst {
+		s.p.lib.typoFixes.learn("りんす", "りんし", "臨死")
+	}
+	first("pinned, fix learned", false)
+	conv("pinned, fix learned", "りんす!", "臨死")
+	s.typ("<c-g>")
+	// Without a file of fixes nor of the order.
+	s = newSim(t, Config{Dictionaries: config().Dictionaries, TypoCorrection: true, TypoFile: "-", OrderFile: "-"})
+	conv("no files", "臨死", "りんす!")
+	s.typ(" <c-j>")
+	first("no files", true)
+}
+
 // The fix learned comes before the other corrections, also of a reading too
 // long for TypoFirstLength.
 func TestTypoCorrectionLearnedLong(t *testing.T) {

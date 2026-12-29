@@ -130,7 +130,8 @@ type Config struct {
 	// Fallback dictionary (default 5; new(0) for never). A longer one is
 	// more likely a phrase that only it knows. Not for a verb or an
 	// adjective of a conjugation dictionary typed without okurigana
-	// ("あたらしい"): it is no typo.
+	// ("あたらしい"): it is no typo. Nor for a reading that was confirmed as
+	// it is before (kept in TypoFile), or with a candidate pinned.
 	TypoFirstLength *int
 	// DoubtMargin marks the words of a phrase converted whole (by a
 	// server) that may be wrong, 2 at most, with GodaSkkDoubt: those that

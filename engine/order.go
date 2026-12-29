@@ -244,6 +244,17 @@ func (o *candidateOrder) find(typ HenkanType, reading, word string) string {
 	return ""
 }
 
+// hasPin reports whether a word of the reading is pinned.
+func (o *candidateOrder) hasPin(typ HenkanType, reading string) bool {
+	if o == nil {
+		return false
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.load()
+	return slices.ContainsFunc(o.entries[orderKey{typ, reading}], func(e orderEntry) bool { return e.Order == orderPin })
+}
+
 // orderOf returns how the word of a reading is ordered: orderPin,
 // orderDemote, or "".
 func (o *candidateOrder) orderOf(typ HenkanType, reading, word string) string {
