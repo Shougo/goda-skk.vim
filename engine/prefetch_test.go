@@ -82,7 +82,7 @@ func (s *sim) waitPrefetch() {
 
 func TestPrefetch(t *testing.T) {
 	d := &serverDict{delay: 50 * time.Millisecond}
-	s := newSim(t, Config{AutoHenkanDelay: 300, Dictionaries: []Dictionary{testDict, d, Rerank(d, 3)}})
+	s := newSim(t, Config{AutoHenkanDelay: 300, Dictionaries: []Dictionary{testDict, d, Blend(d, 1)}})
 	s.line = "abc "
 	s.typ("Futuu")
 	s.prefetch()

@@ -8,7 +8,7 @@ import (
 )
 
 // prefetchKey is a call of a dictionary made ahead (library.prefetch): the
-// dictionary, by its index in library.all(), whether it ranks (Rerank) or
+// dictionary, by its index in library.all(), whether it ranks (Blend) or
 // looks up, and what it is asked.
 type prefetchKey struct {
 	index        int
@@ -43,7 +43,7 @@ func prefetches(d Dictionary) bool {
 }
 
 // prefetch looks word, a reading without okurigana, up after before in the
-// dictionaries of the servers (prefetches) and the Rerank ones, in the
+// dictionaries of the servers (prefetches) and the Blend ones, in the
 // background, as a conversion would: the conversion takes what they gave
 // (prefetched) instead of asking again. The calls of the prefetch before
 // are canceled and forgotten.
@@ -64,7 +64,7 @@ func (l *library) prefetch(word, before string) {
 		key := prefetchKey{index: i, typ: OkuriNasi, word: word, before: before}
 		call := &prefetchCall{done: make(chan struct{})}
 		switch {
-		case opt.rerank:
+		case opt.blend:
 			rd, ok := d.(RankDictionary)
 			if !ok {
 				continue
@@ -108,12 +108,12 @@ func (l *library) keep(key prefetchKey, cands []string, ranked []Ranked, err err
 	l.pre.calls = map[prefetchKey]*prefetchCall{key: call}
 }
 
-// ranker returns the RankDictionary of d, wrapped with Rerank or Blend and
-// looked up now.
+// ranker returns the RankDictionary of d, wrapped with Blend and looked up
+// now.
 func ranker(d Dictionary) (RankDictionary, bool) {
 	inner, opt := unwrap(d)
 	rd, ok := inner.(RankDictionary)
-	return rd, ok && opt.rerank && !skipped(inner, opt)
+	return rd, ok && opt.blend && !skipped(inner, opt)
 }
 
 // prefetched returns the call made ahead for key, once it is done: ok is

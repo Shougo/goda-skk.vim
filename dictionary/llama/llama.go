@@ -4,8 +4,8 @@
 // Miwa-Keita: another model is another file given to llama-server.
 //
 // It ranks the candidates of the other dictionaries by the text before the
-// reading (an engine.CandidateRanker, for engine.Blend and engine.Rerank),
-// and converts the readings they do not have:
+// reading (an engine.CandidateRanker, for engine.Blend), and converts the
+// readings they do not have:
 //
 //	Dictionaries: []engine.Dictionary{
 //		engine.NewJisyo("~/.skk/SKK-JISYO.L", ""),

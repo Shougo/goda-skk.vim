@@ -5,9 +5,9 @@
 //
 // It does what dictionary/llama does with llama-server: it ranks the
 // candidates of the other dictionaries by the text before the reading (an
-// engine.CandidateRanker, for engine.Blend and engine.Rerank), and converts
-// the readings they do not have. One Dictionary holds one copy of the model,
-// so use the same one for both:
+// engine.CandidateRanker, for engine.Blend), and converts the readings they
+// do not have. One Dictionary holds one copy of the model, so use the same
+// one for both:
 //
 //	zenz := gollama.New(gollama.Params{})
 //	...

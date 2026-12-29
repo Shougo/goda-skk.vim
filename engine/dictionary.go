@@ -45,7 +45,7 @@ type ContextDictionary interface {
 // called instead of Complete for the whole reading typed (not with romaji
 // not yet kana), with before, the text of the line before the reading
 // (Reading.Before; not the lines before it, which would ask Vim at every
-// key). Its entries are of that reading. Rerank(d) completes nothing.
+// key). Its entries are of that reading. Blend(d) completes nothing.
 type ContextCompleter interface {
 	Dictionary
 	CompleteContext(ctx context.Context, reading, before string) ([]Entry, error)
@@ -53,9 +53,9 @@ type ContextCompleter interface {
 
 // RankDictionary is a dictionary that ranks the candidates of a reading by
 // the text before it, with a score for each (dictionary/karukan: the log
-// probability of the model): wrapped with Rerank or Blend, LookupRank is called
-// instead of the other lookups (okuri is the okurigana typed of a reading
-// with okurigana, "" for one without).
+// probability of the model): wrapped with Blend, LookupRank is called instead
+// of the other lookups (okuri is the okurigana typed of a reading with
+// okurigana, "" for one without).
 type RankDictionary interface {
 	Dictionary
 	LookupRank(ctx context.Context, typ HenkanType, word, okuri, before string) ([]Ranked, error)
@@ -161,39 +161,19 @@ func Fallback(d Dictionary) Dictionary {
 	return o
 }
 
-// Rerank returns d that orders the candidates of the dictionaries before it,
-// and gives none of its own: those d ranks come first, in its order, then
-// the others in theirs. d is asked only for a reading with two candidates
-// or more. Where the user dictionary learned the first, the one confirmed
-// last stays first, unless d ranks another first by margin more than it
-// (its score minus that of the one learned; math.Inf(1): never); the
-// others are not moved. dictionary/karukan with a model of zenz-v3.2 tells
-// most homophones by the text before them, but loses to the order learned
-// in ordinary text: in "こころ", with SKK-JISYO.L, 86.1% of the first
-// candidates are right ordered by it, 87.6% by the order learned, and
-// 88.3% with Rerank (margin 3, which keeps 72.1% of the homophones of
-// ja-homophone-bench right, where the order learned has 42.5%).
-func Rerank(d Dictionary, margin float64) Dictionary {
-	o := wrap(d)
-	o.rerank = true
-	o.margin = margin
-	return o
-}
-
 // Blend returns d that orders the candidates of the dictionaries before it,
-// and gives none of its own, as Rerank does, but by a sum of scores of each:
-// what d says (its score and its place in the order of d) times weight (1
-// suits most), the order learned, the text before those confirmed
-// (Config.StudyFile) and the order of the dictionaries (blend.go). Where
-// Rerank takes either the order learned or the first of d, a word learned
-// wins here over a better one never confirmed, and d and StudyFile choose
-// together among those learned. Each Blend dictionary adds its own scores.
-// When none ranks a candidate (the server is down), the order is that
-// without them. d may be a Scorer too, which needs no server: a word never
-// confirmed that it puts first by far wins over those learned.
+// and gives none of its own, by a sum of scores of each: what d says (its
+// score and its place in the order of d) times weight (1 suits most), the
+// order learned, the text before those confirmed (Config.StudyFile) and the
+// order of the dictionaries (blend.go). d is asked only for a reading with
+// two candidates or more. A word learned wins over a better one never
+// confirmed, and d and StudyFile choose together among those learned. Each
+// Blend dictionary adds its own scores. When none ranks a candidate (the
+// server is down), the order is that without them. d may be a Scorer too,
+// which needs no server: a word never confirmed that it puts first by far
+// wins over those learned.
 func Blend(d Dictionary, weight float64) Dictionary {
 	o := wrap(d)
-	o.rerank = true
 	o.blend = true
 	o.weight = weight
 	return o
@@ -223,12 +203,12 @@ func skipped(d Dictionary, opt option) bool {
 	return opt.noWait && ok && !r.ready()
 }
 
-// option is a dictionary with the options of NoLearn, Fallback, Rerank
-// (and its margin), Blend (a rerank too, and its weight) and NoWait.
+// option is a dictionary with the options of NoLearn, Fallback, Blend (and
+// its weight) and NoWait.
 type option struct {
 	Dictionary
-	noLearn, fallback, rerank, blend, noWait bool
-	margin, weight                           float64
+	noLearn, fallback, blend, noWait bool
+	weight                           float64
 }
 
 // wrap returns d with its options, NoLearn(Fallback(d)) being one option.
@@ -411,7 +391,7 @@ func (l *library) lookupWith(ctx context.Context, typ HenkanType, word, okuri st
 		if (opt.fallback && len(f.out) > 0) || skipped(d, opt) {
 			continue
 		}
-		if opt.rerank {
+		if opt.blend {
 			// It orders the candidates, those of the inflections too.
 			rankers = append(rankers, i)
 			continue
@@ -586,52 +566,30 @@ func (q *lookupQuery) finishTrace(f *lookupFound, x *lookupScratch) {
 }
 
 // order orders the candidates found by the dictionaries of rankers (their
-// indexes in library.all()), wrapped with Rerank or Blend, and by what was
-// learned after the text before (Config.StudyFile): the sum of addKnown,
-// also without Blend.
+// indexes in library.all()), wrapped with Blend, and by what was learned
+// after the text before (Config.StudyFile): the sum of addKnown, also
+// without Blend.
 func (q *lookupQuery) order(ctx context.Context, f *lookupFound, x *lookupScratch, rankers []int) {
 	if len(f.out) < 2 {
 		return
 	}
-	// The scores of Blend are added once the Rerank ones ordered: they are
-	// those of f.out by its order.
-	type blend struct {
-		ranked []Ranked
-		weight float64
-	}
-	var blends []blend
-	var scorers []int
-	for _, i := range rankers {
-		d, opt := unwrap(q.l.all()[i])
-		if _, ok := d.(Scorer); ok && opt.blend {
-			scorers = append(scorers, i)
-			continue
-		}
-		rd, ok := d.(RankDictionary)
-		if !ok {
-			continue
-		}
-		q.index = i
-		ranked := q.rank(ctx, f, x, dictionaryName(i, d), rd)
-		switch {
-		case len(ranked) == 0:
-		case opt.blend:
-			blends = append(blends, blend{ranked, opt.weight})
-		default:
-			q.rerank(f, x, ranked, opt.margin)
-		}
-	}
 	blended := false
 	scores := make([]float64, len(f.out))
-	for _, b := range blends {
-		addRanked(scores, f.out, b.ranked, b.weight)
-		blended = true
-	}
-	for _, i := range scorers {
+	for _, i := range rankers {
 		d, opt := unwrap(q.l.all()[i])
-		if said := q.score(ctx, f, x, dictionaryName(i, d), d.(Scorer)); said != nil {
-			q.addScored(scores, said, opt.weight)
-			blended = true
+		name := dictionaryName(i, d)
+		switch d := d.(type) {
+		case Scorer:
+			if said := q.score(ctx, f, x, name, d); said != nil {
+				q.addScored(scores, said, opt.weight)
+				blended = true
+			}
+		case RankDictionary:
+			q.index = i
+			if ranked := q.rank(ctx, f, x, name, d); len(ranked) > 0 {
+				addRanked(scores, f.out, ranked, opt.weight)
+				blended = true
+			}
 		}
 	}
 	if !blended && !q.l.study.has(q.typ, q.word) {
@@ -691,34 +649,6 @@ func (q *lookupQuery) rank(ctx context.Context, f *lookupFound, x *lookupScratch
 		}
 	}
 	return order
-}
-
-// rerank orders the candidates found by order, those ranked by a dictionary
-// wrapped with Rerank (see there).
-func (q *lookupQuery) rerank(f *lookupFound, x *lookupScratch, order []Ranked, margin float64) {
-	at := make(map[string]int, len(order))
-	for i, r := range order {
-		at[r.Candidate] = i
-	}
-	first := candidateWord(f.out[0])
-	if q.learned > 0 {
-		// The one learned stays first, unless d is sure of another.
-		j, ok := at[first]
-		if !ok || order[0].Candidate == first || !(order[0].Score-order[j].Score >= margin) {
-			return
-		}
-		order = order[:1]
-	}
-	out := make([]string, 0, len(f.out))
-	for _, r := range order {
-		out = append(out, f.out[x.seen[r.Candidate]])
-	}
-	for _, c := range f.out {
-		if _, ok := at[candidateWord(c)]; !ok || (q.learned > 0 && candidateWord(c) != order[0].Candidate) {
-			out = append(out, c)
-		}
-	}
-	q.reorder(f, x, out)
 }
 
 // reorder puts the candidates found in the order of out.
@@ -786,8 +716,8 @@ func (l *library) completeContext(ctx context.Context, prefixes []string, readin
 	var m entryMerge
 	for _, d := range l.all() {
 		d, opt := unwrap(d)
-		// Rerank(d) gives no candidates of its own.
-		if (opt.fallback && len(out) > 0) || skipped(d, opt) || opt.rerank {
+		// Blend(d) gives no candidates of its own.
+		if (opt.fallback && len(out) > 0) || skipped(d, opt) || opt.blend {
 			continue
 		}
 		if cc, ok := d.(ContextCompleter); ok {

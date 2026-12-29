@@ -55,14 +55,14 @@ func TestContextCompleter(t *testing.T) {
 	s.typ("<c-g>")
 }
 
-func TestContextCompleterRerank(t *testing.T) {
+func TestContextCompleterBlend(t *testing.T) {
 	var asked []string
 	d := ctxCompleter{memDict{}, &asked}
-	s := newSim(t, Config{Dictionaries: []Dictionary{testDict, Rerank(d, 3)}})
+	s := newSim(t, Config{Dictionaries: []Dictionary{testDict, Blend(d, 1)}})
 	s.typ("Kisha")
 	r, _ := s.p.Reading()
 	s.p.Complete(context.Background(), r)
 	if len(asked) != 0 {
-		t.Errorf("Rerank completed: %q", asked)
+		t.Errorf("Blend completed: %q", asked)
 	}
 }

@@ -573,7 +573,7 @@ ConvertLog		A file to append a line of JSON to for each
 			dictionaries that gave it ("sources", by their index
 			among the dictionaries, 0 being the user
 			dictionary), the first candidate that the order by
-			the text before (Rerank, Blend, StudyFile) moved down
+			the text before (Blend, StudyFile) moved down
 			("first") and the one it put first ("preferred"), the
 			characters of text before the reading sent
 			("context", -1: none), and how long each dictionary
@@ -595,8 +595,8 @@ TypoCorrection		Correct a typo of a reading without okurigana that
 			that reading learns the candidate confirmed.  The
 			servers are not asked for the readings of the edits
 			(hundreds are checked), only for the candidates of
-			those found.  A server wrapped with engine.Rerank()
-			or engine.Blend() (|goda-skk-sweet|) also tells which
+			those found.  A server wrapped with engine.Blend()
+			(|goda-skk-sweet|) also tells which
 			of those readings was meant, by the text before: of
 			up to 8, the 3 whose best candidates it scores
 			highest come, the best first ("denna" after 会社に
@@ -678,7 +678,7 @@ AutoHenkanDelay		Convert a reading without okurigana as <Space> does
 			be left as text otherwise).
 			At half the delay, the servers of conversion
 			(the dictionaries that take the text before, and
-			those of Rerank and Blend) are asked for the
+			those of Blend) are asked for the
 			reading in the background, so that the conversion
 			does not wait for them; <Space> typed after that
 			takes what they gave too.  A key typed meanwhile
@@ -860,7 +860,7 @@ convserver.New({params})                                 *goda-skk-convserver*
 		localhost.  For a server on another machine, set
 		ContextLength to send it there.
 							*goda-skk-rank-api*
-		Wrapped with |goda-skk-blend| or |goda-skk-rerank|, it
+		Wrapped with |goda-skk-blend|, it
 		orders the candidates of the dictionaries before it.  A
 		server may have a second request for that, which gives a
 		score to every one of them:
@@ -1007,7 +1007,7 @@ karukan.New({params})                                       *goda-skk-karukan*
 		karukan-server also runs zenz-v3.2 of azooKey
 		("https://huggingface.co/Miwa-Keita"), which tells
 		homophones by the text before them better than karukan's
-		own models (|goda-skk-rerank|).  Its GGUF names a
+		own models (|goda-skk-blend|).  Its GGUF names a
 		pre-tokenizer llama.cpp does not know, and karukan wants a
 		tokenizer.json beside it: tools/zenz-model.sh of goda-skk.vim
 		makes both once (it needs curl and python3, and installs
@@ -1049,8 +1049,8 @@ sweet.New({params})                                           *goda-skk-sweet*
 				(sweet-server after Sweet IME 2.2.0 gives
 				the scores of the candidates its model
 				ranks, log probabilities as karukan's; an
-				older one gives none: |goda-skk-rerank|
-				never replaces a word learned)
+				older one gives none: |goda-skk-blend| has
+				their order only)
 		On Linux, tools/sweet-server.sh of goda-skk.vim clones Sweet
 		IME (into ~/.cache/goda-skk/sweet-ime, or the directory
 		given) with the dictionary of Mozc, builds sweet-server for
@@ -1103,7 +1103,7 @@ llama.New({params})                                           *goda-skk-llama*
 		model is another file given to llama-server: zenz-v3.1,
 		zenz-v3.2 and nagamochi of Miwa-Keita share the default Prompt.
 		It has these uses:
-		- Wrapped with |goda-skk-blend| or |goda-skk-rerank|, it
+		- Wrapped with |goda-skk-blend|, it
 		  orders the candidates of the dictionaries before it, with
 		  or without okurigana, by the text before the reading.
 		  One request scores all of them.
@@ -1325,78 +1325,31 @@ engine.Fallback({dictionary})                              *goda-skk-fallback*
 		look like a word: of the 200 phrases of AJIMEE-Bench, 6 to 12
 		get this candidate.
 
-engine.Rerank({dictionary}, {margin})                        *goda-skk-rerank*
+engine.Blend({dictionary}, {weight})                          *goda-skk-blend*
 		{dictionary} that orders the candidates of the
 		dictionaries before it by the text before the reading
-		(|goda-skk-context|), and gives none of its own: those it
-		ranks come first, in its order, then the others in theirs.
-		It is asked only for a reading with two candidates or
-		more, and not for completions.  Where the user dictionary
-		learned the first, the one confirmed last stays first,
-		unless {dictionary} ranks another first by {margin} more
-		than it (the difference of their scores; math.Inf(1):
-		never); the others stay in the order learned.
-		{dictionary} is an engine.RankDictionary
-		(|goda-skk-context|): |goda-skk-karukan|, best with a model
-		of zenz-v3.2 (|goda-skk-zenz|), |goda-skk-sweet| (after
-		Sweet IME 2.2.0) with zenz-v3.1-small, |goda-skk-mitsume|, or
-		|goda-skk-llama|, whose scores are log probabilities.  With OkuriAri, it orders the readings with
-		okurigana too.  With SKK-JISYO.L, OkuriAri, the first
-		candidates right (ja-homophone-bench's homophones in
-		wikipedia.jsonl, after its training sentences, and "こころ"
-		of Natsume Soseki typed in order, of 1511 and 23076 words
-		with two candidates or more), by karukan with
-		zenz-v3.2-small and by sweet-server with zenz-v3.1-small:
-			margin		karukan		sweet-server
-			(not Rerank)	42.5% 87.6%	42.5% 87.6%
-			0		82.0% 85.7%	82.5% 85.9%
-			3		72.1% 88.3%	73.4% 88.0%
-			5		61.4% 88.9%	61.8% 88.5%
-			math.Inf(1)	42.5% 88.7%	42.5% 88.3%
-		(homophones, then こころ; karukan ordering all, learned or
-		not: 90.3% and 86.1%).  The order learned is right for
-		most words typed again, and the homophones are few in
-		ordinary text: a margin of 3 or so keeps both.
-		sweet-server answers a word in about 10 milliseconds, and
-		karukan in about 90 (4 cores).  With zenz-v3.1-xsmall
-		(about 3 milliseconds), sweet-server needs a margin of 5
-		or more to keep こころ (87.7% at 5, 86.9% at 3).
-		Placed with |goda-skk-fallback| for the readings the
-		dictionaries do not have, one server serves both: >go
-	Dictionaries: []engine.Dictionary{
-		engine.NewJisyo("~/.skk/SKK-JISYO.L", ""),
-		engine.Rerank(karukan.New(karukan.Params{
-			Model: "zenz-v3.2-small", OkuriAri: true}), 3),
-		engine.Fallback(engine.NoLearn(karukan.New(karukan.Params{
-			Model: "zenz-v3.2-small", Candidates: 10}))),
-	},
-<
-		Or sweet-server (tools/sweet-server.sh installs it with
-		zenz-v3.1-small): >go
-	Dictionaries: []engine.Dictionary{
-		engine.NewJisyo("~/.skk/SKK-JISYO.L", ""),
-		engine.Rerank(sweet.New(sweet.Params{OkuriAri: true}), 3),
-		engine.Fallback(engine.NoLearn(sweet.New(sweet.Params{
-			Candidates: 10}))),
-	},
-<
-engine.Blend({dictionary}, {weight})                          *goda-skk-blend*
-		{dictionary}, that of |goda-skk-rerank|, that orders the
-		candidates of the dictionaries before it by a sum of scores
-		of each, and gives none of its own:
+		(|goda-skk-context|), and gives none of its own.  The order
+		is that of a sum of scores of each:
 			what {dictionary} says: its score, and the place in
 			its order, times {weight}
 			the order learned: a word of the user dictionary has
 			more than one never confirmed, the latest the most
 			StudyFile, if set: the text before those confirmed
 			the order of the dictionaries
-		Where Rerank takes either the order learned or the first of
-		{dictionary}, by a margin, a word learned wins here over a
-		better one never confirmed, and {dictionary} and StudyFile
-		choose together among those learned.  Use it in place of
-		Rerank, with StudyFile.  When {dictionary} ranks none (its
-		server is down), the order is that without it.  Several
-		Blend dictionaries each add their scores: |goda-skk-stats|
+		It is asked only for a reading with two candidates or
+		more, and not for completions.  {dictionary} is an
+		engine.RankDictionary (|goda-skk-context|):
+		|goda-skk-karukan|, best with a model of zenz-v3.2
+		(|goda-skk-zenz|), |goda-skk-sweet| (after Sweet IME 2.2.0)
+		with zenz-v3.1-small, |goda-skk-mitsume|, |goda-skk-llama|
+		or |goda-skk-gollama|, whose scores are log probabilities;
+		or an engine.Scorer, |goda-skk-stats|.  With OkuriAri, a
+		server orders the readings with okurigana too.
+		A word learned wins over a better one never confirmed, and
+		{dictionary} and StudyFile choose together among those
+		learned.  When {dictionary} ranks none (its server is
+		down), the order is that without it.  Several Blend
+		dictionaries each add their scores: |goda-skk-stats|
 		beside a server, or in place of one.  A word that those
 		statistics put first by far wins over one learned.
 		A {weight} of 1 suits most.  The first candidates right, by
@@ -1406,16 +1359,21 @@ engine.Blend({dictionary}, {weight})                          *goda-skk-blend*
 		words) and the words of novels typed in order ("こころ",
 		23206; "人間失格", 9450; "坊っちゃん", 13727; the first
 		half of "三四郎", 10738):
-			(neither)		61.3% 89.7% 87.7% 87.5% 90.3%
-			Rerank, margin 3	74.5% 90.8% 89.4% 88.1% 91.5%
+			(without Blend)		62.7% 89.7% 87.7% 87.5% 90.3%
 			Blend, weight 0.5	77.6% 91.2% 90.1% 88.7% 92.1%
 			Blend, weight 1		84.1% 91.2% 90.3% 88.4% 92.0%
 			Blend, weight 2		87.3% 90.4% 89.8% 86.9% 91.6%
-		(the weights inside were chosen on all but the last).  >go
+		(the weights inside were chosen on all but the last).
+		sweet-server answers a word in about 10 milliseconds, and
+		karukan in about 90 (4 cores).
+		Placed with |goda-skk-fallback| for the readings the
+		dictionaries do not have, one server serves both: >go
 	StudyFile: "~/.skk-study",
 	Dictionaries: []engine.Dictionary{
 		engine.NewJisyo("~/.skk/SKK-JISYO.L", ""),
 		engine.Blend(sweet.New(sweet.Params{OkuriAri: true}), 1),
+		engine.Fallback(engine.NoLearn(sweet.New(sweet.Params{
+			Candidates: 10}))),
 	},
 <
 engine.NoWait({dictionary})                                  *goda-skk-nowait*
@@ -1484,7 +1442,7 @@ it is called instead of LookupContext for a reading with okurigana
 	([]string, error)
 <
 A dictionary that also has this method is an engine.RankDictionary: wrapped
-with |goda-skk-rerank| or |goda-skk-blend|, it is called instead of the
+with |goda-skk-blend|, it is called instead of the
 others, and gives the candidates it ranks, in order, each with its score,
 higher for a more likely one (math.NaN(): unknown); okuri is "" for a
 reading without okurigana. >go

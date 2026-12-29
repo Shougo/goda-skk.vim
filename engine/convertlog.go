@@ -15,8 +15,8 @@ type lookupTrace struct {
 	sources map[string][]string
 	// times: how long each dictionary took, in milliseconds.
 	times map[string]float64
-	// first: the first word before the order by the text (Rerank, Blend,
-	// StudyFile) put preferred first ("": it moved none).
+	// first: the first word before the order by the text (Blend, StudyFile)
+	// put preferred first ("": it moved none).
 	first, preferred string
 	// context: the characters of the text before the reading the
 	// ContextDictionaries got (-1: none was asked).

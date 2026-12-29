@@ -40,11 +40,10 @@ func TestBlend(t *testing.T) {
 		{"by the model", []Ranked{{"汽車", -1}, {"貴社", -2}, {"帰社", -4}}, nil, []string{"汽車", "帰社", "記者;press"}},
 		{"no scores", []Ranked{{"帰社", nan}, {"汽車", nan}}, nil, []string{"帰社", "汽車", "記者;press"}},
 		{"no order against the scores alone", []Ranked{{"帰社", -2}, {"汽車", -1.9}}, nil, []string{"帰社", "汽車", "記者;press"}},
-		// One learned wins over a better one never confirmed, where
-		// Rerank with a margin of 3 has 汽車.
+		// One learned wins over a better one never confirmed.
 		{"learned", []Ranked{{"汽車", -1}, {"帰社", -5}}, []string{"帰社"}, []string{"帰社", "汽車", "記者;press"}},
 		{"learned, far worse", []Ranked{{"汽車", -1}, {"帰社", -21}}, []string{"帰社"}, []string{"汽車", "帰社", "記者;press"}},
-		// Of two learned, the better, where Rerank has the latest.
+		// Of two learned, the better, not the latest.
 		{"both learned", []Ranked{{"汽車", -1}, {"帰社", -2}}, []string{"汽車", "帰社"}, []string{"汽車", "帰社", "記者;press"}},
 		// It ranks none: as without it.
 		{"none ranked", []Ranked{{"貴社", -1}}, []string{"帰社"}, []string{"帰社", "記者;press", "汽車"}},
@@ -70,7 +69,6 @@ func TestBlendSum(t *testing.T) {
 	}{
 		{"both", []Dictionary{Blend(press, 1), Blend(train, 1)}, "汽車"},
 		{"by the weights", []Dictionary{Blend(press, 5), Blend(train, 1)}, "記者"},
-		{"one after a Rerank", []Dictionary{Blend(train, 1), Rerank(press, 0)}, "汽車"},
 		{"weight 0", []Dictionary{Blend(train, 0)}, "記者"},
 	} {
 		s := newSim(t, Config{Dictionaries: append([]Dictionary{blendJisyo}, c.dicts...)})
@@ -108,6 +106,55 @@ func TestBlendStudy(t *testing.T) {
 			if candidateWord(got[0]) != want {
 				t.Errorf("%s: after %s: %q, want %s", c.name, before, got, want)
 			}
+		}
+	}
+}
+
+// textRank ranks by the text before, and records what it is asked.
+type textRank struct {
+	memDict
+	asked *[]string
+}
+
+func (d textRank) LookupRank(_ context.Context, typ HenkanType, word, okuri, before string) ([]Ranked, error) {
+	*d.asked = append(*d.asked, string(typ)+"|"+word+"|"+okuri+"|"+before)
+	switch {
+	case strings.Contains(before, "恥"):
+		return []Ranked{{"掻", -0.1}, {"書", -9}}, nil
+	case strings.Contains(before, "駅"):
+		return []Ranked{{"汽車", -0.1}, {"貴社", -2}, {"記者", -9}}, nil
+	}
+	return nil, nil
+}
+
+func TestBlendText(t *testing.T) {
+	jisyo := memDict{
+		nasi: map[string][]string{"きしゃ": {"記者", "汽車", "帰社"}},
+		ari:  map[string][]string{"かk": {"書", "描", "掻"}},
+	}
+	for _, c := range []struct {
+		line              string
+		typ               HenkanType
+		word, okuri, want string
+	}{
+		{"駅のホームに", OkuriNasi, "きしゃ", "", "汽車"},
+		{"", OkuriNasi, "きしゃ", "", "記者"},
+		{"恥を", OkuriAri, "かk", "く", "掻"},
+		{"字を", OkuriAri, "かk", "く", "書"},
+	} {
+		var asked []string
+		s := newSim(t, Config{Dictionaries: []Dictionary{jisyo, Blend(NoLearn(textRank{asked: &asked}), 1)}})
+		s.p.lib.complete(context.Background(), []string{"き"})
+		s.p.lib.lookupBlocks(context.Background(), "かk", "く")
+		if len(asked) != 0 {
+			t.Errorf("a completion asked %q", asked)
+		}
+		got := s.p.lib.lookupOkuri(context.Background(), c.typ, c.word, c.okuri, func() string { return c.line })
+		if len(got) != 3 || got[0] != c.want {
+			t.Errorf("%s%s: %q, want %q first", c.line, c.word, got, c.want)
+		}
+		if want := []string{string(c.typ) + "|" + c.word + "|" + c.okuri + "|" + c.line}; !slices.Equal(asked, want) {
+			t.Errorf("asked %q, want %q", asked, want)
 		}
 	}
 }
@@ -176,8 +223,7 @@ func TestBlendScorer(t *testing.T) {
 		{"with a server", []Dictionary{Blend(press, 1), Blend(train, 1)}, "", "記者"},
 		{"with a server, more", []Dictionary{Blend(press, 1), Blend(train, 3)}, "", "汽車"},
 		{"with a server down", []Dictionary{Blend(down, 1), Blend(train, 1)}, "", "汽車"},
-		// The order it scores is that after Rerank.
-		{"after a Rerank", []Dictionary{Blend(train, 1), Rerank(press, 0)}, "", "汽車"},
+		{"before a server", []Dictionary{Blend(train, 1), Blend(press, 1)}, "", "記者"},
 		{"learned the one it is sure of", []Dictionary{Blend(train, 1)}, "汽車", "汽車"},
 		{"learned, and not sure", []Dictionary{Blend(unsure, 1)}, "帰社", "帰社"},
 		{"learned, and sure", []Dictionary{Blend(train, 1)}, "帰社", "汽車"},

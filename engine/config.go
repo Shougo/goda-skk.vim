@@ -100,7 +100,7 @@ type Config struct {
 	// ("でんさ" typed "denhsa" gets 電車 of でんしゃ), before the
 	// registration (default false); a reading that only a Fallback
 	// dictionary converts, after its first candidate. A dictionary wrapped
-	// with Rerank or Blend orders those readings by the text before.
+	// with Blend orders those readings by the text before.
 	TypoCorrection bool
 	// TypoFile keeps the typos fixed by typing again, with
 	// TypoCorrection, in JSON Lines (default: UserDictionary with ".typo";

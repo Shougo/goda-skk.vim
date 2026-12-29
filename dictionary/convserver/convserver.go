@@ -11,8 +11,8 @@
 //		convserver.New(convserver.Params{URL: "http://127.0.0.1:3001"}),
 //	},
 //
-// Wrapped as engine.Blend or engine.Rerank, it orders the candidates of the
-// dictionaries before it. A server may have a second request for that, which
+// Wrapped as engine.Blend, it orders the candidates of the dictionaries
+// before it. A server may have a second request for that, which
 // karukan-server does not have, and give a score to every one of them: POST
 // /api/kanji/rank {"hiragana", "context", "candidates"} gives {"scores"},
 // one for each candidate in their order (RankCandidates):
@@ -232,8 +232,7 @@ func (d *Dictionary) LookupOkuri(ctx context.Context, word, okuri, before string
 }
 
 // LookupRank is LookupContext or LookupOkuri with the scores of the
-// candidates (NaN where the server gives none), for engine.Rerank and
-// engine.Blend.
+// candidates (NaN where the server gives none), for engine.Blend.
 func (d *Dictionary) LookupRank(ctx context.Context, typ engine.HenkanType, word, okuri, before string) ([]engine.Ranked, error) {
 	var cs []scored
 	var err error

@@ -53,24 +53,19 @@ func TestCandidateRanker(t *testing.T) {
 		nasi: map[string][]string{"きしゃ": {"記者;reporter", "汽車", "帰社"}, "えき": {"駅"}},
 		ari:  map[string][]string{"かk": {"書", "描"}},
 	}
-	for name, wrapped := range map[string]func(Dictionary) Dictionary{
-		"Blend":  func(d Dictionary) Dictionary { return Blend(d, 1) },
-		"Rerank": func(d Dictionary) Dictionary { return Rerank(d, 3) },
-	} {
-		d := newToldRank(map[string]float64{"汽車": -0.1, "描": -0.1})
-		l := &library{dicts: []Dictionary{j, wrapped(d)}}
-		before := func() string { return "駅に" }
-		if got := l.lookup(t.Context(), OkuriNasi, "きしゃ", before); got[0] != "汽車" || len(got) != 3 {
-			t.Errorf("%s: %q", name, got)
-		}
-		if got := l.lookupOkuri(t.Context(), OkuriAri, "かk", "く", before); got[0] != "描" {
-			t.Errorf("%s: %q", name, got)
-		}
-		l.lookup(t.Context(), OkuriNasi, "えき", before)
-		// The words without their annotations; not one alone.
-		if want := []string{"きしゃ||駅に|記者,汽車,帰社", "かk|く|駅に|書,描"}; !slices.Equal(*d.asked, want) {
-			t.Errorf("%s: asked %q, want %q", name, *d.asked, want)
-		}
+	d := newToldRank(map[string]float64{"汽車": -0.1, "描": -0.1})
+	l := &library{dicts: []Dictionary{j, Blend(d, 1)}}
+	before := func() string { return "駅に" }
+	if got := l.lookup(t.Context(), OkuriNasi, "きしゃ", before); got[0] != "汽車" || len(got) != 3 {
+		t.Errorf("%q", got)
+	}
+	if got := l.lookupOkuri(t.Context(), OkuriAri, "かk", "く", before); got[0] != "描" {
+		t.Errorf("%q", got)
+	}
+	l.lookup(t.Context(), OkuriNasi, "えき", before)
+	// The words without their annotations; not one alone.
+	if want := []string{"きしゃ||駅に|記者,汽車,帰社", "かk|く|駅に|書,描"}; !slices.Equal(*d.asked, want) {
+		t.Errorf("asked %q, want %q", *d.asked, want)
 	}
 }
 

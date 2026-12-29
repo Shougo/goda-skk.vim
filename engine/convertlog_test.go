@@ -12,7 +12,7 @@ func TestConvertLog(t *testing.T) {
 	var before, asked []string
 	d := ctxDict{memDict{nasi: map[string][]string{"きしゃ": {"汽車", "記者"}}}, &before}
 	path := filepath.Join(t.TempDir(), "convert.log")
-	s := newSim(t, Config{Dictionaries: []Dictionary{jisyo, d, Rerank(rankDict{asked: &asked}, 2)}, ConvertLog: path})
+	s := newSim(t, Config{Dictionaries: []Dictionary{jisyo, d, Blend(textRank{asked: &asked}, 1)}, ConvertLog: path})
 	s.register = func(string) string { return "騎射" }
 	s.line = "駅の"
 	s.typ("Kisha <c-j>")
@@ -32,7 +32,7 @@ func TestConvertLog(t *testing.T) {
 	}
 	both := []string{"1:engine.memDict", "2:engine.ctxDict"}
 	for i, want := range []convertRecord{
-		// Rerank put 汽車 first, with the text before.
+		// Blend put 汽車 first, with the text before.
 		{Event: "confirm", Candidate: "汽車", Index: 0, Sources: both, First: "記者", Preferred: "汽車"},
 		{Event: "cancel", Index: 0},
 		{Event: "register", Candidate: "騎射", Index: 0},
@@ -45,7 +45,7 @@ func TestConvertLog(t *testing.T) {
 		if r.Type != OkuriNasi || r.Reading != "きしゃ" || r.Length != 3 || r.Count != 2 || r.Context <= 0 {
 			t.Errorf("%d: %+v", i, r)
 		}
-		for _, n := range []string{"2:engine.ctxDict", "3:engine.rankDict"} {
+		for _, n := range []string{"2:engine.ctxDict", "3:engine.textRank"} {
 			if _, ok := r.Times[n]; !ok {
 				t.Errorf("%d: times %v", i, r.Times)
 			}

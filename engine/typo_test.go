@@ -626,7 +626,7 @@ func (d typoRanker) LookupRank(_ context.Context, _ HenkanType, word, _, before 
 }
 
 // The readings a typo is corrected to, in the order that a dictionary
-// wrapped with Rerank or Blend tells by the text before.
+// wrapped with Blend tells by the text before.
 func TestTypoCorrectionRanked(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "SKK-JISYO.typo")
 	if err := os.WriteFile(path, []byte(typoJisyo+"でんだ /伝田/\nでんわ /電話/\n"), 0o644); err != nil {
@@ -647,17 +647,15 @@ func TestTypoCorrectionRanked(t *testing.T) {
 		"no doubt, no score": {map[string]map[string]float64{"会社に": {"でんだ": -0.1, "でんわ": nan}}, ranked},
 		"no scores":          {map[string]map[string]float64{"会社に": {"でんだ": nan, "でんわ": nan}}, plain},
 	} {
-		for _, d := range []Dictionary{Rerank(typoRanker{scores: tc.scores}, 3), Blend(typoRanker{scores: tc.scores}, 1)} {
-			s := newSim(t, Config{Dictionaries: []Dictionary{NewJisyo(path, "utf-8"), d}, TypoCorrection: true})
-			s.line = "会社に"
-			s.typ("Denea ")
-			if got := s.p.c.state.candidates; !slices.Equal(got, tc.want) {
-				t.Errorf("%s: %q, want %q", name, got, tc.want)
-			}
-			// Each is learned for its own reading.
-			if got, want := s.p.c.state.candidateReading(0), map[string]string{"伝田": "でんだ", "電話": "でんわ"}[tc.want[0]]; got != want {
-				t.Errorf("%s: reading %q, want %q", name, got, want)
-			}
+		s := newSim(t, Config{Dictionaries: []Dictionary{NewJisyo(path, "utf-8"), Blend(typoRanker{scores: tc.scores}, 1)}, TypoCorrection: true})
+		s.line = "会社に"
+		s.typ("Denea ")
+		if got := s.p.c.state.candidates; !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+		// Each is learned for its own reading.
+		if got, want := s.p.c.state.candidateReading(0), map[string]string{"伝田": "でんだ", "電話": "でんわ"}[tc.want[0]]; got != want {
+			t.Errorf("%s: reading %q, want %q", name, got, want)
 		}
 	}
 }

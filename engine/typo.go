@@ -438,7 +438,7 @@ type typoFound struct {
 }
 
 // lookupTypos looks readings (typoReadings) up, and returns limit of them at
-// most. A dictionary that ranks by the text before them (Rerank, Blend) tells
+// most. A dictionary that ranks by the text before them (Blend) tells
 // which was meant as well: the readings whose best candidate it scores
 // highest come first, of all those given ("denna" after 会社に: 電話, whose
 // edit is the least plausible of 7). The scores are log probabilities of a
