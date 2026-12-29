@@ -110,13 +110,6 @@ type Params struct {
 	// asks the server then. A server with /api/kanji/rank ranks the
 	// readings with okurigana without it.
 	OkuriAri bool
-	// Margin is how much the score of the model for the first candidate
-	// must exceed that of the second for engine.Prefer to put it first
-	// (default 2; new(0.0) for always); without the scores, it is first.
-	// With karukan, of 37 words of the same reading after a text that
-	// tells them, the first is right for 32: with 2, 26 come first and 1
-	// of them is wrong; with 0, 37 and 5.
-	Margin *float64
 	// CompleteLength is the length, in kana, from which the reading typed
 	// is completed with its conversion after the text of the line before
 	// it (0, the default: it completes nothing). A request goes at every
@@ -170,9 +163,6 @@ func New(p Params) *Dictionary {
 		p.Candidates = 5
 	}
 	p.ContextLength = new(server.ContextLength(p.URL, p.ContextLength))
-	if p.Margin == nil {
-		p.Margin = new(2.0)
-	}
 	if p.Timeout <= 0 {
 		p.Timeout = time.Second
 	}
@@ -241,29 +231,9 @@ func (d *Dictionary) LookupOkuri(ctx context.Context, word, okuri, before string
 	return texts(cs), err
 }
 
-// LookupSure is LookupContext or LookupOkuri, and whether the score of the
-// first candidate exceeds that of the second by Margin (engine.Prefer).
-func (d *Dictionary) LookupSure(ctx context.Context, typ engine.HenkanType, word, okuri, before string) ([]string, bool, error) {
-	var cs []scored
-	var err error
-	switch {
-	case typ == engine.OkuriAri:
-		cs, err = d.stems(ctx, word, okuri, before)
-	case word != "" && !strings.Contains(word, "#"):
-		cs, err = d.convert(ctx, word, before)
-	}
-	sure := len(cs) < 2 || !cs[0].known || !cs[1].known ||
-		cs[0].score-cs[1].score >= *d.p.Margin
-	if typ == engine.OkuriAri {
-		return texts(cs), sure, err
-	}
-	// Sure of one left out, it is not of the candidate after it.
-	sure = sure && (len(cs) == 0 || server.Converted(word, cs[0].text))
-	return converted(word, cs), sure, err
-}
-
-// LookupRank is LookupSure with the scores of the candidates (NaN where
-// the server gives none), for engine.Rerank and engine.Blend.
+// LookupRank is LookupContext or LookupOkuri with the scores of the
+// candidates (NaN where the server gives none), for engine.Rerank and
+// engine.Blend.
 func (d *Dictionary) LookupRank(ctx context.Context, typ engine.HenkanType, word, okuri, before string) ([]engine.Ranked, error) {
 	var cs []scored
 	var err error
@@ -460,7 +430,6 @@ func (d *Dictionary) CompleteContext(ctx context.Context, reading, before string
 
 var (
 	_ engine.OkuriDictionary  = (*Dictionary)(nil)
-	_ engine.SureDictionary   = (*Dictionary)(nil)
 	_ engine.CandidateRanker  = (*Dictionary)(nil)
 	_ engine.ReadingRanker    = (*Dictionary)(nil)
 	_ engine.ContextCompleter = (*Dictionary)(nil)

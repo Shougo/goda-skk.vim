@@ -35,11 +35,6 @@ type Params struct {
 	ContextLength *int
 	// OkuriAri: convserver.Params.OkuriAri.
 	OkuriAri bool
-	// Margin: convserver.Params.Margin. sweet-server after Sweet IME 2.2.0
-	// gives the scores of the candidates its model ranks (log
-	// probabilities); an older one gives none, and its first candidate is
-	// always sure.
-	Margin *float64
 	// CompleteLength: convserver.Params.CompleteLength.
 	CompleteLength int
 	// Timeout bounds a request (default 1 second).
@@ -62,7 +57,6 @@ func New(p Params) *Dictionary {
 		Candidates:     p.Candidates,
 		ContextLength:  p.ContextLength,
 		OkuriAri:       p.OkuriAri,
-		Margin:         p.Margin,
 		CompleteLength: p.CompleteLength,
 		Timeout:        p.Timeout,
 		Client:         p.Client,
@@ -71,7 +65,6 @@ func New(p Params) *Dictionary {
 
 var (
 	_ engine.OkuriDictionary   = (*Dictionary)(nil)
-	_ engine.SureDictionary    = (*Dictionary)(nil)
 	_ engine.RankDictionary    = (*Dictionary)(nil)
 	_ engine.ContextDictionary = (*Dictionary)(nil)
 	_ engine.ContextCompleter  = (*Dictionary)(nil)

@@ -51,20 +51,11 @@ type ContextCompleter interface {
 	CompleteContext(ctx context.Context, reading, before string) ([]Entry, error)
 }
 
-// SureDictionary is a dictionary that says, with its candidates, whether it
-// is sure of the first: wrapped with Prefer, LookupSure is called instead of
-// the other lookups (okuri is the okurigana typed of a reading with
-// okurigana, "" for one without), and its first candidate comes first only
-// when it is sure (dictionary/karukan: by the scores of the model).
-type SureDictionary interface {
-	Dictionary
-	LookupSure(ctx context.Context, typ HenkanType, word, okuri, before string) (candidates []string, sure bool, err error)
-}
-
 // RankDictionary is a dictionary that ranks the candidates of a reading by
 // the text before it, with a score for each (dictionary/karukan: the log
 // probability of the model): wrapped with Rerank or Blend, LookupRank is called
-// instead of the other lookups (okuri as for SureDictionary).
+// instead of the other lookups (okuri is the okurigana typed of a reading
+// with okurigana, "" for one without).
 type RankDictionary interface {
 	Dictionary
 	LookupRank(ctx context.Context, typ HenkanType, word, okuri, before string) ([]Ranked, error)
@@ -73,7 +64,7 @@ type RankDictionary interface {
 // CandidateRanker is a RankDictionary that is told the candidates to rank
 // (dictionary/llama: the model scores those, and finds none itself):
 // RankCandidates is called instead of LookupRank, with the words found by
-// the other dictionaries (okuri as for SureDictionary).
+// the other dictionaries (okuri as for RankDictionary).
 type CandidateRanker interface {
 	RankDictionary
 	RankCandidates(ctx context.Context, typ HenkanType, word, okuri, before string, candidates []string) ([]Ranked, error)
@@ -93,7 +84,7 @@ func lookupRank(ctx context.Context, rd RankDictionary, typ HenkanType, word, ok
 // Scorer is a dictionary that gives no candidates, but scores those of the
 // others by the text before the reading (dictionary/stats): wrapped with
 // Blend, Score is called instead of the lookups, with the words found
-// (okuri as for SureDictionary). It returns the score of each, higher for a
+// (okuri as for RankDictionary). It returns the score of each, higher for a
 // more likely one, in natural logarithms, or none (nil) when it cannot tell.
 type Scorer interface {
 	Dictionary
@@ -170,20 +161,6 @@ func Fallback(d Dictionary) Dictionary {
 	return o
 }
 
-// Prefer returns d whose first candidate comes first, before those of the
-// dictionaries before it and the order they learned, when the text before
-// the reading is known: dictionary/karukan tells the words of a reading by
-// it ("汽車" after "駅のホームに", "掻" of "かk" after "恥を"), where the user
-// dictionary puts the one confirmed last. Without the text, the order is
-// theirs, and so it is when d, a SureDictionary, is not sure of its first.
-// Fallback(d) is looked up only when they give no candidates, so it never
-// comes first.
-func Prefer(d Dictionary) Dictionary {
-	o := wrap(d)
-	o.prefer = true
-	return o
-}
-
 // Rerank returns d that orders the candidates of the dictionaries before it,
 // and gives none of its own: those d ranks come first, in its order, then
 // the others in theirs. d is asked only for a reading with two candidates
@@ -246,12 +223,12 @@ func skipped(d Dictionary, opt option) bool {
 	return opt.noWait && ok && !r.ready()
 }
 
-// option is a dictionary with the options of NoLearn, Fallback, Prefer,
-// Rerank (and its margin), Blend (a rerank too, and its weight) and NoWait.
+// option is a dictionary with the options of NoLearn, Fallback, Rerank
+// (and its margin), Blend (a rerank too, and its weight) and NoWait.
 type option struct {
 	Dictionary
-	noLearn, fallback, prefer, rerank, blend, noWait bool
-	margin, weight                                   float64
+	noLearn, fallback, rerank, blend, noWait bool
+	margin, weight                           float64
 }
 
 // wrap returns d with its options, NoLearn(Fallback(d)) being one option.
@@ -450,7 +427,6 @@ func (l *library) lookupWith(ctx context.Context, typ HenkanType, word, okuri st
 		}
 		q.order(ctx, &f, &x, rankers)
 	}
-	q.putPreferredFirst(&f, &x)
 	if fellBack && !blocksOnly && typ == OkuriNasi {
 		q.convertPhrase(ctx, &f, &x)
 	}
@@ -474,15 +450,8 @@ type lookupQuery struct {
 	// index in library.all(), for the calls made ahead (prefetch).
 	name  string
 	index int
-	// preferred: the first word of a Prefer dictionary, with the text.
-	preferred string
 	// learned: how many of the first candidates are the user dictionary's.
-	// Prefer does not take the place of the first of them (a homophone
-	// chosen by the text before was wrong where it did).
 	learned int
-	// sure: the dictionary looked up is sure of its first candidate for
-	// word.
-	sure bool
 }
 
 // lookupFound is what lookupWith found: the candidates, in order, and
@@ -550,34 +519,13 @@ func (x *lookupScratch) beforeText() string {
 	return *x.text
 }
 
-// prefer remembers the first of cs of a Prefer dictionary.
-func (q *lookupQuery) prefer(x *lookupScratch, cs []string, opt option) {
-	if opt.prefer && q.sure && q.preferred == "" && len(cs) > 0 && x.beforeText() != "" {
-		q.preferred = candidateWord(normalizeCandidate(cs[0]))
-	}
-}
-
 // find looks up w in d: with the okurigana or the text before, as d can.
 func (q *lookupQuery) find(ctx context.Context, x *lookupScratch, d Dictionary, opt option, w string) ([]string, error) {
-	if q.typ == OkuriNasi && w == q.word && prefetches(d, opt) {
+	if q.typ == OkuriNasi && w == q.word && prefetches(d) {
 		key := prefetchKey{index: q.index, typ: q.typ, word: w, before: x.beforeText()}
 		if call, ok := q.l.prefetched(ctx, key); ok {
-			if opt.prefer {
-				q.sure = call.sure
-			}
 			return call.cs, call.err
 		}
-	}
-	if sd, ok := d.(SureDictionary); ok && opt.prefer {
-		o := ""
-		if q.typ == OkuriAri {
-			o = q.typed
-		}
-		cs, sure, err := sd.LookupSure(ctx, q.typ, w, o, x.beforeText())
-		if w == q.word {
-			q.sure = sure
-		}
-		return cs, err
 	}
 	if od, ok := d.(OkuriDictionary); ok && q.typ == OkuriAri && q.typed != "" {
 		return od.LookupOkuri(ctx, w, q.typed, x.beforeText())
@@ -597,7 +545,6 @@ func (q *lookupQuery) find(ctx context.Context, x *lookupScratch, d Dictionary, 
 func (q *lookupQuery) lookupIn(ctx context.Context, f *lookupFound, x *lookupScratch, name string, d Dictionary, opt option, pattern string) {
 	q.name = name
 	start := time.Now()
-	q.sure = true
 	cs, err := q.find(ctx, x, d, opt, q.word)
 	q.l.report(err)
 	if pattern != q.word {
@@ -611,7 +558,6 @@ func (q *lookupQuery) lookupIn(ctx context.Context, f *lookupFound, x *lookupScr
 	}
 	f.trace.took(name, start)
 	q.add(f, x, cs, opt.noLearn)
-	q.prefer(x, cs, opt)
 }
 
 // lookupInflected adds the candidates made of others: a sahen verb of its
@@ -806,21 +752,6 @@ func (q *lookupQuery) convertPhrase(ctx context.Context, f *lookupFound, x *look
 		x.learned[c] = true
 	}
 	f.out = slices.Insert(f.out, min(1, len(f.out)), encodeField(c))
-}
-
-// putPreferredFirst moves the word preferred to the top, unless the user
-// dictionary learned the first.
-func (q *lookupQuery) putPreferredFirst(f *lookupFound, x *lookupScratch) {
-	i, ok := x.seen[q.preferred]
-	if !ok || i == 0 || q.learned > 0 {
-		return
-	}
-	if f.trace != nil {
-		f.trace.first, f.trace.preferred = candidateWord(f.out[0]), q.preferred
-	}
-	c := f.out[i]
-	copy(f.out[1:i+1], f.out[:i])
-	f.out[0] = c
 }
 
 // unlearned is the words found that no dictionary to learn gave (nil:

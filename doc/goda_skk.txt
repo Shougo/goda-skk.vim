@@ -572,13 +572,14 @@ ConvertLog		A file to append a line of JSON to for each
 			reading, the candidate and its index, the
 			dictionaries that gave it ("sources", by their index
 			among the dictionaries, 0 being the user
-			dictionary), the first candidate that Prefer
-			(|goda-skk-prefer|) moved down ("first") and the one
-			it moved first ("preferred"), the characters of
-			text before the reading sent ("context", -1: none),
-			and how long each dictionary took ("times_ms").  For
-			tuning the dictionaries ("": none).  It keeps what
-			you convert: remove it when done. >
+			dictionary), the first candidate that the order by
+			the text before (Rerank, Blend, StudyFile) moved down
+			("first") and the one it put first ("preferred"), the
+			characters of text before the reading sent
+			("context", -1: none), and how long each dictionary
+			took ("times_ms").  For tuning the dictionaries ("":
+			none).  It keeps what you convert: remove it when
+			done. >
 	ConvertLog: "~/.cache/goda-skk-convert.log",
 <
 TypoCorrection		Correct a typo of a reading without okurigana that
@@ -838,11 +839,6 @@ convserver.New({params})                                 *goda-skk-convserver*
 				conversion with okurigana asks the server.
 				A server with |goda-skk-rank-api| ranks
 				them without it
-		Margin		how much the score of the model for the
-				first candidate must exceed that of the
-				second for |goda-skk-prefer| to put it
-				first (default 2; new(0.0) for always);
-				without the scores, it is first
 		CompleteLength	the length, in kana, from which the
 				reading typed is completed with its
 				conversion, after the text of the line
@@ -978,7 +974,7 @@ karukan.New({params})                                       *goda-skk-karukan*
 				server's default model)
 		BeamSearch	"" (the server's default) or "d1_greedy"
 				(faster)
-		Candidates, ContextLength, OkuriAri, Margin,
+		Candidates, ContextLength, OkuriAri,
 		CompleteLength, Timeout
 				as those of |goda-skk-convserver|
 		karukan-server is built from the karukan repository (git,
@@ -1047,15 +1043,14 @@ sweet.New({params})                                           *goda-skk-sweet*
 				"http://127.0.0.1:3000", that of
 				karukan-server: give another one to run
 				both)
-		Candidates, ContextLength, OkuriAri, Margin,
+		Candidates, ContextLength, OkuriAri,
 		CompleteLength, Timeout
 				as those of |goda-skk-convserver|
 				(sweet-server after Sweet IME 2.2.0 gives
 				the scores of the candidates its model
 				ranks, log probabilities as karukan's; an
-				older one gives none: its first candidate
-				is always sure, and |goda-skk-rerank| never
-				replaces a word learned)
+				older one gives none: |goda-skk-rerank|
+				never replaces a word learned)
 		On Linux, tools/sweet-server.sh of goda-skk.vim clones Sweet
 		IME (into ~/.cache/goda-skk/sweet-ime, or the directory
 		given) with the dictionary of Mozc, builds sweet-server for
@@ -1330,21 +1325,6 @@ engine.Fallback({dictionary})                              *goda-skk-fallback*
 		look like a word: of the 200 phrases of AJIMEE-Bench, 6 to 12
 		get this candidate.
 
-engine.Prefer({dictionary})                                  *goda-skk-prefer*
-		{dictionary} whose first candidate comes first, before
-		those of the dictionaries before it, when the text before
-		the reading is known (|goda-skk-context|).
-		|goda-skk-karukan| tells the words of a reading by it
-		("汽車" of "きしゃ" after "駅のホームに", "掻" of "かk"
-		after "恥を", with OkuriAri).  Not before the first of the
-		user dictionary, the one confirmed last: it is what was
-		chosen, and a short text before often tells wrong ("印"
-		taken for "in").  Without the text, the order is theirs,
-		and so it is when {dictionary} is not sure of its first
-		(an engine.SureDictionary, |goda-skk-context|: the Margin
-		of |goda-skk-karukan|).  Not with Fallback: it is looked
-		up only when they give no candidates.
-
 engine.Rerank({dictionary}, {margin})                        *goda-skk-rerank*
 		{dictionary} that orders the candidates of the
 		dictionaries before it by the text before the reading
@@ -1465,15 +1445,6 @@ others do not have, not waited for:
 			engine.NewJisyo("~/.skk/SKK-JISYO.jawiki", ""))),
 	},
 <
-Or, karukan asked at each conversion, with or without okurigana, and its
-choice by the text before first:
->go
-	Dictionaries: []engine.Dictionary{
-		engine.NewJisyo("~/.skk/SKK-JISYO.L", ""),
-		engine.Prefer(engine.NoLearn(
-			karukan.New(karukan.Params{OkuriAri: true}))),
-	},
-<
 
 A dictionary is any Go value with the methods of engine.Dictionary:
 >go
@@ -1512,17 +1483,11 @@ it is called instead of LookupContext for a reading with okurigana
 	LookupOkuri(ctx context.Context, word, okuri, before string)
 	([]string, error)
 <
-A dictionary that also has this method is an engine.SureDictionary: wrapped
-with |goda-skk-prefer|, it is called instead of the others, and says with
-its candidates whether it is sure of the first (okuri is "" for a reading
-without okurigana). >go
-	LookupSure(ctx context.Context, typ engine.HenkanType,
-	word, okuri, before string) ([]string, bool, error)
-<
 A dictionary that also has this method is an engine.RankDictionary: wrapped
 with |goda-skk-rerank| or |goda-skk-blend|, it is called instead of the
 others, and gives the candidates it ranks, in order, each with its score,
-higher for a more likely one (math.NaN(): unknown). >go
+higher for a more likely one (math.NaN(): unknown); okuri is "" for a
+reading without okurigana. >go
 	LookupRank(ctx context.Context, typ engine.HenkanType,
 	word, okuri, before string) ([]engine.Ranked, error)
 	// engine.Ranked: struct{ Candidate string; Score float64 }

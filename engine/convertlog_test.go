@@ -9,9 +9,10 @@ import (
 
 func TestConvertLog(t *testing.T) {
 	jisyo := memDict{nasi: map[string][]string{"きしゃ": {"記者", "汽車"}}}
-	var asked []string
+	var before, asked []string
+	d := ctxDict{memDict{nasi: map[string][]string{"きしゃ": {"汽車", "記者"}}}, &before}
 	path := filepath.Join(t.TempDir(), "convert.log")
-	s := newSim(t, Config{Dictionaries: []Dictionary{jisyo, Prefer(sureDict{asked: &asked})}, ConvertLog: path})
+	s := newSim(t, Config{Dictionaries: []Dictionary{jisyo, d, Rerank(rankDict{asked: &asked}, 2)}, ConvertLog: path})
 	s.register = func(string) string { return "騎射" }
 	s.line = "駅の"
 	s.typ("Kisha <c-j>")
@@ -29,9 +30,9 @@ func TestConvertLog(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("records: %+v", got)
 	}
-	both := []string{"1:engine.memDict", "2:engine.sureDict"}
+	both := []string{"1:engine.memDict", "2:engine.ctxDict"}
 	for i, want := range []convertRecord{
-		// Prefer moved 汽車 first, with the text before.
+		// Rerank put 汽車 first, with the text before.
 		{Event: "confirm", Candidate: "汽車", Index: 0, Sources: both, First: "記者", Preferred: "汽車"},
 		{Event: "cancel", Index: 0},
 		{Event: "register", Candidate: "騎射", Index: 0},
@@ -44,8 +45,10 @@ func TestConvertLog(t *testing.T) {
 		if r.Type != OkuriNasi || r.Reading != "きしゃ" || r.Length != 3 || r.Count != 2 || r.Context <= 0 {
 			t.Errorf("%d: %+v", i, r)
 		}
-		if _, ok := r.Times["2:engine.sureDict"]; !ok {
-			t.Errorf("%d: times %v", i, r.Times)
+		for _, n := range []string{"2:engine.ctxDict", "3:engine.rankDict"} {
+			if _, ok := r.Times[n]; !ok {
+				t.Errorf("%d: times %v", i, r.Times)
+			}
 		}
 	}
 	// Off: no trace.

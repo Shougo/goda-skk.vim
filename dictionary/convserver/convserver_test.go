@@ -132,18 +132,14 @@ func TestKana(t *testing.T) {
 	for _, tc := range []struct {
 		word string
 		want []string
-		sure bool
 	}{
-		{"がす", []string{"瓦斯"}, false},
-		{"かす", []string{"貸す"}, true},
-		{"さぼった", []string{"サボった"}, true},
-		{"こんぴゅーた", nil, false},
+		{"がす", []string{"瓦斯"}},
+		{"かす", []string{"貸す"}},
+		{"さぼった", []string{"サボった"}},
+		{"こんぴゅーた", nil},
 	} {
 		if cs, err := d.Lookup(ctx, engine.OkuriNasi, tc.word); err != nil || !slices.Equal(cs, tc.want) {
 			t.Errorf("lookup %s: %q %v", tc.word, cs, err)
-		}
-		if cs, sure, err := d.LookupSure(ctx, engine.OkuriNasi, tc.word, "", "前"); err != nil || !slices.Equal(cs, tc.want) || sure != tc.sure {
-			t.Errorf("sure %s: %q %v %v", tc.word, cs, sure, err)
 		}
 		es, err := d.CompleteContext(ctx, tc.word, "")
 		if err != nil || len(es) != min(1, len(tc.want)) || (len(es) > 0 && !slices.Equal(es[0].Candidates, tc.want)) {
@@ -320,64 +316,13 @@ func TestLookupOkuri(t *testing.T) {
 	}
 }
 
-func TestLookupSure(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var req request
-		json.NewDecoder(r.Body).Decode(&req)
-		switch req.Hiragana {
-		case "きしゃ": // sure after 駅
-			if strings.Contains(req.Context, "駅") {
-				// With a control character of zenz, left out.
-				w.Write([]byte(`{"candidates":["汽車","汽車\uee08","記者"],"candidate_tokens":[{"text":"汽車","score":-0.1},{"text":"汽車\uee08","score":-2.0},{"text":"記者","score":-3.9}]}`))
-			} else {
-				w.Write([]byte(`{"candidates":["記者","汽車"],"candidate_tokens":[{"text":"記者","score":-1.0},{"text":"汽車","score":-1.5}]}`))
-			}
-		case "かく": // the stems: 掻 -0.5, 書 -3.0 (かく is no stem)
-			w.Write([]byte(`{"candidates":["かく","掻く","書く"],"candidate_tokens":[{"text":"かく","score":-0.2},{"text":"掻く","score":-0.5},{"text":"書く","score":-3.0}]}`))
-		case "こうか": // an older server: no scores
-			w.Write([]byte(`{"candidates":["硬貨","効果"]}`))
-		case "ひとつ":
-			w.Write([]byte(`{"candidates":["一つ"],"candidate_tokens":[{"text":"一つ","score":-0.1}]}`))
-		}
-	}))
-	defer srv.Close()
-	ctx := context.Background()
-	d := New(Params{URL: srv.URL, OkuriAri: true})
-	for _, c := range []struct {
-		typ                 engine.HenkanType
-		word, okuri, before string
-		want                []string
-		sure                bool
-	}{
-		{engine.OkuriNasi, "きしゃ", "", "駅の", []string{"汽車", "記者"}, true},    // 3.8
-		{engine.OkuriNasi, "きしゃ", "", "新聞社の", []string{"記者", "汽車"}, false}, // 0.5
-		{engine.OkuriAri, "かk", "く", "恥を", []string{"掻", "書"}, true},       // 2.5
-		{engine.OkuriNasi, "こうか", "", "十円", []string{"硬貨", "効果"}, true},    // no scores
-		{engine.OkuriNasi, "ひとつ", "", "あと", []string{"一つ"}, true},          // one
-	} {
-		cs, sure, err := d.LookupSure(ctx, c.typ, c.word, c.okuri, c.before)
-		if err != nil || !slices.Equal(cs, c.want) || sure != c.sure {
-			t.Errorf("%s %s: %q %v %v, want %q %v", c.before, c.word, cs, sure, err, c.want, c.sure)
-		}
-	}
-	// Margin: 3.0 is more than 2.5.
-	strict := New(Params{URL: srv.URL, OkuriAri: true, Margin: new(3.0)})
-	if _, sure, _ := strict.LookupSure(ctx, engine.OkuriAri, "かk", "く", "恥を"); sure {
-		t.Errorf("margin 3: sure")
-	}
-	// Without OkuriAri, nothing for a reading with okurigana.
-	if cs, _, _ := New(Params{URL: srv.URL}).LookupSure(ctx, engine.OkuriAri, "かk", "く", "恥を"); cs != nil {
-		t.Errorf("not OkuriAri: %q", cs)
-	}
-}
-
 func TestLookupRank(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req request
 		json.NewDecoder(r.Body).Decode(&req)
 		switch req.Hiragana {
-		case "きしゃ":
-			w.Write([]byte(`{"candidates":["汽車","記者"],"candidate_tokens":[{"text":"汽車","score":-0.1},{"text":"記者","score":-3.9}]}`))
+		case "きしゃ": // with a control character of zenz, left out
+			w.Write([]byte(`{"candidates":["汽車","汽車\uee08","記者"],"candidate_tokens":[{"text":"汽車","score":-0.1},{"text":"汽車\uee08","score":-2.0},{"text":"記者","score":-3.9}]}`))
 		case "かく": // the stems: 掻 -0.5, 書 -3.0 (かく is no stem)
 			w.Write([]byte(`{"candidates":["かく","掻く","書く"],"candidate_tokens":[{"text":"かく","score":-0.2},{"text":"掻く","score":-0.5},{"text":"書く","score":-3.0}]}`))
 		case "こうか": // an older server: no scores

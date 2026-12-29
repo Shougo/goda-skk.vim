@@ -40,8 +40,6 @@ type Params struct {
 	ContextLength *int
 	// OkuriAri: convserver.Params.OkuriAri.
 	OkuriAri bool
-	// Margin: convserver.Params.Margin.
-	Margin *float64
 	// CompleteLength: convserver.Params.CompleteLength.
 	CompleteLength int
 	// Timeout bounds a request (default 1 second).
@@ -72,7 +70,6 @@ func New(p Params) *Dictionary {
 		Extra:          extra,
 		ContextLength:  p.ContextLength,
 		OkuriAri:       p.OkuriAri,
-		Margin:         p.Margin,
 		CompleteLength: p.CompleteLength,
 		Timeout:        p.Timeout,
 		Client:         p.Client,
@@ -81,7 +78,6 @@ func New(p Params) *Dictionary {
 
 var (
 	_ engine.OkuriDictionary   = (*Dictionary)(nil)
-	_ engine.SureDictionary    = (*Dictionary)(nil)
 	_ engine.RankDictionary    = (*Dictionary)(nil)
 	_ engine.ContextDictionary = (*Dictionary)(nil)
 	_ engine.ContextCompleter  = (*Dictionary)(nil)

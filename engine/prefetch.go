@@ -21,7 +21,6 @@ type prefetchKey struct {
 type prefetchCall struct {
 	done   chan struct{}
 	cs     []string
-	sure   bool
 	ranked []Ranked
 	err    error
 	// cands are the candidates a CandidateRanker was told.
@@ -36,13 +35,9 @@ type prefetcher struct {
 }
 
 // prefetches reports whether the lookup of a reading without okurigana in
-// d, of options opt, is made ahead: that of a server of conversion, which
-// takes time (a ContextDictionary, or a SureDictionary with Prefer), not
-// that of a file.
-func prefetches(d Dictionary, opt option) bool {
-	if _, ok := d.(SureDictionary); ok && opt.prefer {
-		return true
-	}
+// d is made ahead: that of a server of conversion, which takes time (a
+// ContextDictionary), not that of a file.
+func prefetches(d Dictionary) bool {
 	_, ok := d.(ContextDictionary)
 	return ok
 }
@@ -85,13 +80,9 @@ func (l *library) prefetch(word, before string) {
 				defer close(call.done)
 				call.ranked, call.err = lookupRank(ctx, rd, OkuriNasi, word, "", before, call.cands)
 			}()
-		case prefetches(d, opt):
+		case prefetches(d):
 			go func() {
 				defer close(call.done)
-				if sd, ok := d.(SureDictionary); ok && opt.prefer {
-					call.cs, call.sure, call.err = sd.LookupSure(ctx, OkuriNasi, word, "", before)
-					return
-				}
 				call.cs, call.err = d.(ContextDictionary).LookupContext(ctx, OkuriNasi, word, before)
 			}()
 		default:
