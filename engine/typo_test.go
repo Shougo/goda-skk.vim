@@ -385,6 +385,29 @@ func TestTypoCorrectionLearned(t *testing.T) {
 	s.typ("<c-g>")
 }
 
+// The fix learned comes before the other corrections, also of a reading too
+// long for TypoFirstLength.
+func TestTypoCorrectionLearnedLong(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "SKK-JISYO.typo")
+	if err := os.WriteFile(path, []byte(";; okuri-nasi entries.\nしゅうせいあん /修正案/\nしゅうせいあい /集成愛/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := newSim(t, Config{Dictionaries: []Dictionary{NewJisyo(path, "utf-8"), Fallback(convertAll{})}, TypoCorrection: true})
+	for n, want := range [][]string{
+		{"しゅうせいあ!", "集成愛", "修正案"},
+		{"しゅうせいあ!", "修正案", "集成愛"},
+		{"しゅうせいあ!", "修正案", "集成愛"},
+		{"修正案", "集成愛", "しゅうせいあ!"},
+	} {
+		s.typ("Syuuseiaj ")
+		got := s.p.c.state.candidates
+		if !slices.Equal(got, want) {
+			t.Errorf("chosen %d times: %q, want %q", n, got, want)
+		}
+		s.typ(strings.Repeat(" ", max(slices.Index(got, "修正案"), 0)) + "<c-j>")
+	}
+}
+
 // A conversion confirmed and deleted at once by backspaces is given up.
 func TestTypoFixDeleted(t *testing.T) {
 	for _, tc := range []struct {

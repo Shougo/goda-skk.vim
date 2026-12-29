@@ -477,6 +477,9 @@ func typoCandidates(c *Context, fellBack bool) {
 		if _, ok := s.readings[0]; ok {
 			pos = 1
 		}
+	} else if _, ok := s.readings[pos]; ok {
+		// The fix learned (typoFixCandidate) is there: after it.
+		pos++
 	}
 	for _, r := range c.lib.lookupTypos(c.ctx, readings, c.before, typoMaxReadings) {
 		var cands []string
