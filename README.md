@@ -18,7 +18,9 @@ Google Japanese Input (`dictionary/google`), the neural kana-kanji
 conversion of [karukan](https://github.com/togatoga/karukan)
 (`dictionary/karukan`), sweet-server of
 [Sweet IME](https://github.com/frost-1256/sweet-ime) (`dictionary/sweet`),
-other servers with their API (`dictionary/convserver`), and llama-server of
+other servers with their API, whatever the model (`dictionary/convserver`;
+`tools/mitsume-server.sh` installs one for
+[Mitsume](https://github.com/sizumita/mitsume-engine)), and llama-server of
 [llama.cpp](https://github.com/ggml-org/llama.cpp) with a model of kana-kanji
 conversion in a GGUF file (`dictionary/llama`), or the same model without a
 server (`dictionary/gollama`), can be dictionaries. Statistics of Wikipedia

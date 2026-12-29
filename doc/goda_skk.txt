@@ -797,7 +797,8 @@ convserver.New({params})                                 *goda-skk-convserver*
 		dictionaries of such servers are made from it
 		(karukan.New(), sweet.New()), and another one is used with
 		it as it is, whatever its model: another model is another
-		URL (|goda-skk-rank-api| to make a server).
+		URL (|goda-skk-mitsume|, and |goda-skk-rank-api| to make a
+		server).
 		It converts readings without okurigana as one phrase (with
 		OkuriAri, those with okurigana too), and completes the
 		reading typed with its conversion (with CompleteLength).
@@ -881,6 +882,46 @@ convserver.New({params})                                 *goda-skk-convserver*
 		  /api/kanji/rank with 404.
 		- Answer in 0.1 seconds or so: a conversion waits for it, up
 		  to Timeout.
+		tools/mitsume-server/src/main.rs is a server with both.
+
+mitsume-server                                              *goda-skk-mitsume*
+		Mitsume v1 medium, a model of kana-kanji conversion
+		("https://github.com/sizumita/mitsume-engine"), as a server of
+		|goda-skk-convserver| with |goda-skk-rank-api|:
+>go
+	mitsume := convserver.New(convserver.Params{
+		Name: "mitsume", URL: "http://127.0.0.1:3100"})
+	...
+	StudyFile: "~/.skk-study",
+	Dictionaries: []engine.Dictionary{
+		engine.NewJisyo("~/.skk/SKK-JISYO.L", ""),
+		engine.Blend(mitsume, 1),
+		engine.Fallback(engine.NoLearn(mitsume)),
+	},
+<
+		On Linux, tools/mitsume-server.sh of goda-skk.vim clones
+		mitsume-engine (into ~/.cache/goda-skk/mitsume-engine),
+		builds the server for this CPU, downloads the model (610 MB,
+		checked by its SHA-256), both in
+		~/.local/share/goda-skk/mitsume, and starts it when you log
+		in as a user service of systemd (git, Rust, cmake, a C++
+		compiler and curl):
+>sh
+	sh tools/mitsume-server.sh
+<
+		With "--port 3101", give the URL "http://127.0.0.1:3101".
+		"--threads 6" runs the model on 6 threads (default 4, or one
+		less than the CPUs when there are 4 or fewer).  Run it again
+		after an update of goda-skk.vim, or with "--uninstall" to
+		remove the service and the server.  Its log: `journalctl
+		--user -u goda-skk-mitsume`.
+		The first candidates right, measured as in |goda-skk-llama|:
+			mitsume		91.9% 83.2% 92.5% 91.3% 87.9%
+		A word takes 20 to 30 ms (median, 4 cores), and one in ten,
+		where the words are close, more than 110 ms.  The server takes
+		about 600 MB of memory (900 MB while it starts).  About a
+		tenth of what Mitsume was trained with is from Wikipedia, and
+		so are the sentences of the first number.
 
 karukan.New({params})                                       *goda-skk-karukan*
 		Neural kana-kanji conversion by karukan-server of karukan
@@ -1225,9 +1266,9 @@ engine.NoLearn({dictionary})                                *goda-skk-nolearn*
 		dictionary when they are confirmed, unless a dictionary
 		that is not NoLearn gives them too; a word registered is
 		learned.  Wrap |goda-skk-karukan|, |goda-skk-sweet|,
-		|goda-skk-llama| or |goda-skk-google| with it: the phrases
-		they convert would fill the user dictionary with entries used
-		once.
+		|goda-skk-mitsume|, |goda-skk-llama| or |goda-skk-google|
+		with it: the phrases they convert would fill the user
+		dictionary with entries used once.
 
 engine.Fallback({dictionary})                              *goda-skk-fallback*
 		{dictionary} looked up only when the dictionaries before
@@ -1277,8 +1318,8 @@ engine.Rerank({dictionary}, {margin})                        *goda-skk-rerank*
 		{dictionary} is an engine.RankDictionary
 		(|goda-skk-context|): |goda-skk-karukan|, best with a model
 		of zenz-v3.2 (|goda-skk-zenz|), |goda-skk-sweet| (after
-		Sweet IME 2.2.0) with zenz-v3.1-small, or |goda-skk-llama|,
-		whose scores are log probabilities.  With OkuriAri, it orders the readings with
+		Sweet IME 2.2.0) with zenz-v3.1-small, |goda-skk-mitsume|, or
+		|goda-skk-llama|, whose scores are log probabilities.  With OkuriAri, it orders the readings with
 		okurigana too.  With SKK-JISYO.L, OkuriAri, the first
 		candidates right (ja-homophone-bench's homophones in
 		wikipedia.jsonl, after its training sentences, and "こころ"
@@ -1415,8 +1456,8 @@ stays in them. >go
 	word, before string) ([]string, error)
 <
 The text may be anything in the buffer: a password, a secret.  Only
-|goda-skk-karukan|, |goda-skk-sweet|, |goda-skk-convserver| and
-|goda-skk-llama|, which keep it on the local machine unless told
+|goda-skk-karukan|, |goda-skk-sweet|, |goda-skk-convserver|
+(|goda-skk-mitsume|) and |goda-skk-llama|, which keep it on the local machine unless told
 otherwise, and |goda-skk-gollama|, in the plugin itself, are;
 |goda-skk-google| is not told it, and neither is
 |goda-skk-skkserv|, whose protocol has no room for it.  Write a

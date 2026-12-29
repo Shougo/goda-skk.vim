@@ -1,0 +1,23 @@
+diff --git a/crates/mitsume-ggml/src/lib.rs b/crates/mitsume-ggml/src/lib.rs
+index c1a09bd..1e6e818 100644
+--- a/crates/mitsume-ggml/src/lib.rs
++++ b/crates/mitsume-ggml/src/lib.rs
+@@ -928,6 +928,18 @@ impl GgmlRuntime {
+         })
+     }
+
++    /// Log probabilities of any strings after `context`: (forward, reverse, reverse of the context) each.
++    pub fn score_texts(&mut self, context: &str, texts: &[&str], rev: bool) -> Result<Vec<[f32; 3]>, String> {
++        let plan = mitsume_core::lm_plan::ExactForwardPlan::build(self.engine.vocab(), context, self.lm.max_context(), texts);
++        let f = self.lm.eval_exact_forward(&plan)?;
++        let (mut r, mut c) = (vec![0.0; texts.len()], vec![0.0; texts.len()]);
++        if rev && self.lm.has_reverse() {
++            let plan = mitsume_core::lm_plan::ExactReversePlan::build(self.engine.vocab(), context, self.lm.rev_max_context(), self.lm.rev_bos(), texts);
++            (r, c) = self.lm.eval_exact_reverse(&plan)?;
++        }
++        Ok((0..texts.len()).map(|i| [f[i], r[i], c[i]]).collect())
++    }
++
+     pub fn backend_summary(&self) -> String {
+         let pb = self.engine.backend().backend_name();
+         let fmt_lm = |m: &GgmlCharLM| {

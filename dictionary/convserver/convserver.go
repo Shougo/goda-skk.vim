@@ -24,7 +24,8 @@
 // as near to it as the model has, and null for one that it cannot score.
 // The reading and the candidates have the okurigana. Of a server without the
 // request, the scores are those of its own conversions. One that only ranks
-// answers /api/kanji/convert with {"candidates": []}.
+// answers /api/kanji/convert with {"candidates": []}. tools/mitsume-server
+// is a server with both.
 //
 // It converts readings without okurigana as one phrase (with OkuriAri,
 // those with okurigana too: an engine.OkuriDictionary), and, with
