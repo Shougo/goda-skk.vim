@@ -42,13 +42,7 @@ func (l *library) doubtedWords(ctx context.Context, reading, phrase string, doub
 		if !strings.ContainsFunc(phrase[start:end], isHan) {
 			continue
 		}
-		var words []string
-		word := string(kana[s.kana:s.kanaEnd])
-		if s.okuri {
-			words = l.localOkuri(ctx, okuriWord(word, string(kana[s.kanaEnd:min(len(kana), s.kanaEnd+2)])))
-		} else {
-			words = l.localCandidates(ctx, word)
-		}
+		words := l.wordsOf(ctx, kana, s)
 		w := doubtedWord{start, end, margin}
 		for _, d := range doubts {
 			if d.Start >= start && d.Start < end && d.Margin < w.margin &&
@@ -74,15 +68,26 @@ type review struct {
 	reading, before, text string
 }
 
-// phraseReviewer is the first PhraseReviewer of the dictionaries (nil: none).
-func (l *library) phraseReviewer() PhraseReviewer {
-	for _, d := range l.all() {
+// phraseReviewer is the first PhraseReviewer of the dictionaries, or else the
+// first CandidateRanker as one (nil: none).
+func (p *Plugin) phraseReviewer() PhraseReviewer {
+	var ranker CandidateRanker
+	for _, d := range p.lib.all() {
 		d, opt := unwrap(d)
-		if r, ok := d.(PhraseReviewer); ok && !skipped(d, opt) {
+		if skipped(d, opt) {
+			continue
+		}
+		if r, ok := d.(PhraseReviewer); ok {
 			return r
 		}
+		if r, ok := d.(CandidateRanker); ok && ranker == nil {
+			ranker = r
+		}
 	}
-	return nil
+	if ranker == nil {
+		return nil
+	}
+	return rankReviewer{ranker, p}
 }
 
 // reviewsPhrase reports whether text, a candidate of reading, is a phrase
@@ -173,7 +178,7 @@ func (p *Plugin) reviewShown() {
 func (p *Plugin) reviews(reading, text string) bool {
 	c := p.c
 	return p.cfg.DoubtMargin > 0 && c.vimMode == "i" && !c.registering() && c.host != nil &&
-		p.lib.phraseReviewer() != nil && p.lib.reviewsPhrase(context.Background(), reading, text)
+		p.phraseReviewer() != nil && p.lib.reviewsPhrase(context.Background(), reading, text)
 }
 
 // reviewPhrase asks which words of text, a phrase (reviews) that reading was
@@ -182,7 +187,7 @@ func (p *Plugin) reviews(reading, text string) bool {
 // wait. p.mu is held.
 func (p *Plugin) reviewPhrase(reading, text, before string) {
 	c, l := p.c, p.lib
-	rd := l.phraseReviewer()
+	rd := p.phraseReviewer()
 	r := review{reading, before, text}
 	host, bufnr := c.host, c.bufnr
 	l.review.mu.Lock()

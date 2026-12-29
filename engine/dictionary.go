@@ -113,7 +113,8 @@ type ReadingRanker interface {
 
 // PhraseReviewer is a dictionary that tells where a phrase, a reading
 // converted whole after the text before, may be wrong (dictionary/llama: the
-// model nearly wrote another character there), for Config.DoubtMargin. It
+// model nearly wrote another character there), for Config.DoubtMargin. Without
+// one, a CandidateRanker ranks the phrase among others (rankReviewer). It
 // returns nil when it cannot tell, and an empty slice for no doubt.
 type PhraseReviewer interface {
 	Dictionary

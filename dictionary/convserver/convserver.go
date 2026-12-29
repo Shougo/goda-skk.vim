@@ -25,7 +25,15 @@
 // The reading and the candidates have the okurigana. Of a server without the
 // request, the scores are those of its own conversions. One that only ranks
 // answers /api/kanji/convert with {"candidates": []}. tools/mitsume-server
-// is a server with both.
+// is a server with these and the next.
+//
+// A third one tells which reading a text has where it is, to convert it again
+// (RankReadings): POST /api/kanji/readings {"text", "readings", "context",
+// "after"} gives {"scores"}, one for each reading, where "after" is the
+// reading of what comes next:
+//
+//	{"text": "市場", "readings": ["しじょう", "いちば"], "context": "魚の", "after": "で"}
+//	{"scores": [-9.5, -6.1]}
 //
 // It converts readings without okurigana as one phrase (with OkuriAri,
 // those with okurigana too: an engine.OkuriDictionary), and, with
@@ -66,9 +74,10 @@ import (
 // DefaultURL is where karukan-server listens by default.
 const DefaultURL = "http://127.0.0.1:3000"
 
-// rankAfter is how long a server without /api/kanji/rank is not asked for it
-// again: another one may listen there later.
-const rankAfter = time.Minute
+// missingFor is how long a server without /api/kanji/rank or
+// /api/kanji/readings is not asked for it again: another one may listen there
+// later.
+const missingFor = time.Minute
 
 // DefaultName is the server in the errors by default.
 const DefaultName = "convserver"
@@ -126,8 +135,27 @@ type Params struct {
 type Dictionary struct {
 	p      Params
 	server *server.Client
-	// noRank is when the server said that it has no /api/kanji/rank.
-	noRank atomic.Pointer[time.Time]
+	// noRank and noReadings are of /api/kanji/rank and /api/kanji/readings.
+	noRank, noReadings missing
+}
+
+// missing is when the server said that it does not have a request.
+type missing struct{ at atomic.Pointer[time.Time] }
+
+// is reports whether the server said so in the last missingFor.
+func (m *missing) is() bool {
+	at := m.at.Load()
+	return at != nil && time.Since(*at) < missingFor
+}
+
+// said reports whether err says so, and keeps when.
+func (m *missing) said(err error) bool {
+	status, ok := errors.AsType[*server.StatusError](err)
+	if !ok || (status.Code != http.StatusNotFound && status.Code != http.StatusMethodNotAllowed) {
+		return false
+	}
+	m.at.Store(new(time.Now()))
+	return true
 }
 
 // New returns the dictionary.
@@ -246,7 +274,7 @@ func (d *Dictionary) LookupRank(ctx context.Context, typ engine.HenkanType, word
 // the scores that the server gives to each after before (/api/kanji/rank).
 // Of a server without it, they are those of LookupRank.
 func (d *Dictionary) RankCandidates(ctx context.Context, typ engine.HenkanType, word, okuri, before string, candidates []string) ([]engine.Ranked, error) {
-	if at := d.noRank.Load(); at != nil && time.Since(*at) < rankAfter {
+	if d.noRank.is() {
 		return d.LookupRank(ctx, typ, word, okuri, before)
 	}
 	reading, okurigana, ok := model.Reading(typ, word, okuri)
@@ -269,9 +297,7 @@ func (d *Dictionary) RankCandidates(ctx context.Context, typ engine.HenkanType, 
 		Scores []*float64 `json:"scores"`
 	}
 	ok, err := d.server.Post(ctx, "/api/kanji/rank", fields, &r)
-	if status, is := errors.AsType[*server.StatusError](err); is &&
-		(status.Code == http.StatusNotFound || status.Code == http.StatusMethodNotAllowed) {
-		d.noRank.Store(new(time.Now()))
+	if d.noRank.said(err) {
 		return d.LookupRank(ctx, typ, word, okuri, before)
 	}
 	if !ok {
@@ -288,6 +314,34 @@ func (d *Dictionary) RankCandidates(ctx context.Context, typ engine.HenkanType, 
 	}
 	slices.SortStableFunc(out, func(a, b engine.Ranked) int { return cmp.Compare(b.Score, a.Score) })
 	return out, nil
+}
+
+// RankReadings scores readings of text between before and after, the reading
+// of what comes next, as the server tells (/api/kanji/readings). A server
+// without it cannot tell.
+func (d *Dictionary) RankReadings(ctx context.Context, before, text string, readings []string, after string) ([]float64, error) {
+	if len(readings) == 0 || !model.Writable(text) || (after != "" && !model.Writable(after)) || d.noReadings.is() {
+		return nil, nil
+	}
+	fields := d.fields("", model.SteadyContext(before, *d.p.ContextLength))
+	delete(fields, "hiragana")
+	fields["text"] = text
+	fields["readings"] = readings
+	fields["after"] = after
+	var r struct {
+		Scores []float64 `json:"scores"`
+	}
+	ok, err := d.server.Post(ctx, "/api/kanji/readings", fields, &r)
+	if !ok {
+		if d.noReadings.said(err) {
+			err = nil
+		}
+		return nil, err
+	}
+	if len(r.Scores) != len(readings) {
+		return nil, fmt.Errorf("%s %s: %d scores for %d readings", d.p.Name, d.p.URL, len(r.Scores), len(readings))
+	}
+	return r.Scores, nil
 }
 
 // stems are the stems of the candidates of the stem of word with okuri,
@@ -393,5 +447,6 @@ var (
 	_ engine.OkuriDictionary  = (*Dictionary)(nil)
 	_ engine.SureDictionary   = (*Dictionary)(nil)
 	_ engine.CandidateRanker  = (*Dictionary)(nil)
+	_ engine.ReadingRanker    = (*Dictionary)(nil)
 	_ engine.ContextCompleter = (*Dictionary)(nil)
 )

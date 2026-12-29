@@ -334,11 +334,12 @@ With them, the markers can go: `MarkerHenkan: new("")` (|goda-skk-config|).
 
                                                 *goda-skk-doubt* *GodaSkkDoubt*
 A long phrase converted whole often has one word wrong.  With DoubtMargin
-(|goda-skk-config|) and |goda-skk-llama| among the Dictionaries, the words that
-the model doubts, 2 at most, get the highlight GodaSkkDoubt (an orange
-|undercurl| by default) in insert mode: 記事の現行を書いた, with 現行 marked as
-原稿 is nearly as likely.  It does not matter which dictionary converted the
-phrase.
+(|goda-skk-config|) and a dictionary that ranks candidates among the
+Dictionaries (|goda-skk-llama|, |goda-skk-gollama|, or a server with
+|goda-skk-rank-api|), the words that the model doubts, 2 at most, get the
+highlight GodaSkkDoubt (an orange |undercurl| by default) in insert mode:
+記事の現行を書いた, with 現行 marked as 原稿 is nearly as likely.  It does not
+matter which dictionary converted the phrase.
 >go
 	DoubtMargin: 1,
 <
@@ -872,17 +873,35 @@ convserver.New({params})                                 *goda-skk-convserver*
 		candidate that the model cannot score.
 		A server without it (404) is not asked for it for a minute,
 		and the scores are those of its own conversions, as before:
-		karukan-server and sweet-server.  To connect another model:
+		karukan-server and sweet-server.  With DoubtMargin, the same
+		request marks the words of a phrase that may be wrong
+		(|goda-skk-doubt|): one for each word, whose candidates are
+		phrases.
+		A third request, for <Plug>(goda-skk-reconvert) of a text with
+		several readings, tells which one it has where it is, as the
+		logarithm of its probability or as near to it (2 is taken off
+		for each place in the order of the dictionaries).  "after" is
+		the reading of what comes next, or "":
+>
+	POST /api/kanji/readings
+	{"text": "市場", "readings": ["しじょう", "いちば"],
+	 "context": "魚の", "after": "で"}
+
+	{"scores": [-9.5, -6.1]}
+<
+		Without it (404), another dictionary is asked, or the order is
+		that of the dictionaries.
+		To connect another model:
 		- Listen on 127.0.0.1, and answer 503 while the model is
 		  read.
 		- Ignore the fields not known, as goda-skk.vim does with
 		  those of the responses: more may come.
-		- A model that only ranks answers /api/kanji/convert with
-		  {"candidates": []}, and one that only converts
-		  /api/kanji/rank with 404.
+		- Make only what the model can do: 404 for the others.  One
+		  that does not convert answers /api/kanji/convert with
+		  {"candidates": []}.
 		- Answer in 0.1 seconds or so: a conversion waits for it, up
 		  to Timeout.
-		tools/mitsume-server/src/main.rs is a server with both.
+		tools/mitsume-server/src/main.rs is a server with the first two.
 
 mitsume-server                                              *goda-skk-mitsume*
 		Mitsume v1 medium, a model of kana-kanji conversion
@@ -1505,8 +1524,8 @@ more likely one, in natural logarithms (nil: none). >go
 	([]float64, error)
 <
 A dictionary that also has this method, however it is wrapped, is an
-engine.ReadingRanker: <Plug>(goda-skk-reconvert) asks the first one which of
-readings the text has after before (nothing is typed: it was written
+engine.ReadingRanker: <Plug>(goda-skk-reconvert) asks the first one that can
+tell which of readings the text has after before (nothing is typed: it was written
 earlier).  It gives the score of each, higher for a more likely one, in
 natural logarithms (nil: none).  after is the reading of the text after it
 ("": unknown), found by the dictionaries, which may be wrong.  So may text
@@ -1518,7 +1537,10 @@ A dictionary that also has this method, however it is wrapped, is an
 engine.PhraseReviewer: the first one tells where phrase, what reading was
 converted to after before, may be wrong (|goda-skk-doubt|).  It is called in the
 background, one phrase at a time; ctx is canceled when a conversion begins,
-and it is called again after that.  It returns nil when it cannot tell. >go
+and it is called again after that.  It returns nil when it cannot tell.
+Without one, the first dictionary with RankCandidates is asked, for each word
+with kanji, to rank the phrase among those with another word of the same
+reading there, 6 at most. >go
 	ReviewPhrase(ctx context.Context, reading, before, phrase string)
 	([]engine.Doubt, error)
 	// engine.Doubt: struct{ Start int; Other string; Margin float64 }

@@ -134,8 +134,9 @@ type Config struct {
 	TypoFirstLength *int
 	// DoubtMargin marks the words of a phrase converted whole (by a
 	// server) that may be wrong, 2 at most, with GodaSkkDoubt: those that
-	// a PhraseReviewer of Dictionaries (dictionary/llama) finds less than
-	// this much likelier than another word of the same reading, in natural
+	// a PhraseReviewer of Dictionaries (dictionary/llama), or without one a
+	// CandidateRanker (dictionary/convserver), finds less than this much
+	// likelier than another word of the same reading, in natural
 	// logarithms: 1 is e times, about 3 (0, the default: none are
 	// marked). A higher one marks more words, right ones too.
 	DoubtMargin float64

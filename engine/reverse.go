@@ -155,7 +155,7 @@ func readAfter(text []rune, entries map[string][]wordReading) string {
 }
 
 // rankReadings orders the readings of text (which ends with its okurigana) by the text
-// around it, as the first ReadingRanker of the dictionaries tells.
+// around it, as the first ReadingRanker of the dictionaries that can tells.
 func (l *library) rankReadings(ctx context.Context, before func() string, text string, t textReadings) []string {
 	if len(t.readings) < 2 {
 		return t.readings
@@ -173,7 +173,7 @@ func (l *library) rankReadings(ctx context.Context, before func() string, text s
 		scores, err := rr.RankReadings(ctx, before(), text, readings, t.after)
 		l.report(err)
 		if len(scores) != len(readings) {
-			return t.readings
+			continue
 		}
 		for i := range scores {
 			scores[i] -= readingRank * float64(i)

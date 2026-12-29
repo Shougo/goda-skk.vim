@@ -493,3 +493,44 @@ func TestLookupNone(t *testing.T) {
 		t.Errorf("lookup: %q %v", cs, err)
 	}
 }
+
+func TestRankReadings(t *testing.T) {
+	var (
+		asked  int
+		got    map[string]any
+		status = http.StatusOK
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked++
+		got = nil
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil || r.URL.Path != "/api/kanji/readings" {
+			t.Error(r.URL.Path, err)
+		}
+		w.WriteHeader(status)
+		w.Write([]byte(`{"scores": [-9.5, -6]}`))
+	}))
+	defer srv.Close()
+	d := New(Params{URL: srv.URL})
+	readings := []string{"しじょう", "いちば"}
+	scores, err := d.RankReadings(t.Context(), "魚の", "市場", readings, "で")
+	if err != nil || !slices.Equal(scores, []float64{-9.5, -6}) {
+		t.Errorf("scores %v %v", scores, err)
+	}
+	want := map[string]any{"text": "市場", "readings": []any{"しじょう", "いちば"}, "context": "魚の", "after": "で"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("asked %v, want %v", got, want)
+	}
+	if scores, err := d.RankReadings(t.Context(), "", "市場", readings[:1], ""); scores != nil || err == nil {
+		t.Errorf("2 scores for 1: %v %v", scores, err)
+	}
+	// A server without it: no error, and not asked each time.
+	status, asked = http.StatusNotFound, 0
+	for range 2 {
+		if scores, err := d.RankReadings(t.Context(), "", "市場", readings, ""); scores != nil || err != nil {
+			t.Errorf("without it: %v %v", scores, err)
+		}
+	}
+	if asked != 1 {
+		t.Errorf("asked %d times", asked)
+	}
+}
