@@ -796,7 +796,8 @@ convserver.New({params})                                 *goda-skk-convserver*
 		github.com/Shougo/goda-skk.vim/dictionary/convserver.  The
 		dictionaries of such servers are made from it
 		(karukan.New(), sweet.New()), and another one is used with
-		it as it is.
+		it as it is, whatever its model: another model is another
+		URL (|goda-skk-rank-api| to make a server).
 		It converts readings without okurigana as one phrase (with
 		OkuriAri, those with okurigana too), and completes the
 		reading typed with its conversion (with CompleteLength).
@@ -821,7 +822,9 @@ convserver.New({params})                                 *goda-skk-convserver*
 				with the okurigana ("多").  The text
 				before tells "書く" from "掻く"; the text
 				after ("大いに") is not typed yet.  Each
-				conversion with okurigana asks the server
+				conversion with okurigana asks the server.
+				A server with |goda-skk-rank-api| ranks
+				them without it
 		Margin		how much the score of the model for the
 				first candidate must exceed that of the
 				second for |goda-skk-prefer| to put it
@@ -847,6 +850,37 @@ convserver.New({params})                                 *goda-skk-convserver*
 		a URL of the loopback address (127.0.0.1, [::1]) or
 		localhost.  For a server on another machine, set
 		ContextLength to send it there.
+							*goda-skk-rank-api*
+		Wrapped with |goda-skk-blend| or |goda-skk-rerank|, it
+		orders the candidates of the dictionaries before it.  A
+		server may have a second request for that, which gives a
+		score to every one of them:
+>
+	POST /api/kanji/rank
+	{"hiragana": "かく", "context": "漫画を",
+	 "candidates": ["書く", "描く"]}
+
+	{"scores": [-3.1, -0.2]}
+<
+		"hiragana" and "candidates" have the okurigana; "context",
+		up to one and a half times ContextLength, is not there when
+		the text before is not known or not sent.  "scores" has one
+		for each candidate, in their order: the natural logarithm of
+		its probability, or as near to it as the model has (Blend
+		adds it to others, so that its scale counts), or null for a
+		candidate that the model cannot score.
+		A server without it (404) is not asked for it for a minute,
+		and the scores are those of its own conversions, as before:
+		karukan-server and sweet-server.  To connect another model:
+		- Listen on 127.0.0.1, and answer 503 while the model is
+		  read.
+		- Ignore the fields not known, as goda-skk.vim does with
+		  those of the responses: more may come.
+		- A model that only ranks answers /api/kanji/convert with
+		  {"candidates": []}, and one that only converts
+		  /api/kanji/rank with 404.
+		- Answer in 0.1 seconds or so: a conversion waits for it, up
+		  to Timeout.
 
 karukan.New({params})                                       *goda-skk-karukan*
 		Neural kana-kanji conversion by karukan-server of karukan

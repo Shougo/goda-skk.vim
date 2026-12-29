@@ -409,3 +409,87 @@ func TestCompleteContext(t *testing.T) {
 		t.Errorf("asked %q, want %q", asked, want)
 	}
 }
+
+func TestRankCandidates(t *testing.T) {
+	type rankRequest struct {
+		request
+		Candidates []string `json:"candidates"`
+	}
+	var (
+		path string
+		got  rankRequest
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path, got = r.URL.Path, rankRequest{}
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Error(err)
+		}
+		w.Write([]byte(`{"scores": [-3.5, null, -0.25], "more": 1}`))
+	}))
+	defer srv.Close()
+	d := New(Params{URL: srv.URL, Extra: map[string]any{"model": "m", "candidates": 1}, ContextLength: new(8)})
+	// With okurigana, without OkuriAri; nothing that a model cannot write.
+	ranked, err := d.RankCandidates(t.Context(), engine.OkuriAri, "かk", "く", "0123456789漫画\uEE00を", []string{"書", "\uEE00", "掻", "描", ""})
+	want := []engine.Ranked{{Candidate: "描", Score: -0.25}, {Candidate: "書", Score: -3.5}}
+	if err != nil || !slices.Equal(ranked, want) {
+		t.Errorf("ranked %v %v, want %v", ranked, err, want)
+	}
+	if path != "/api/kanji/rank" || !reflect.DeepEqual(got, rankRequest{request{Hiragana: "かく", Context: "456789漫画を", Model: "m"}, []string{"書く", "掻く", "描く"}}) {
+		t.Errorf("asked %s %+v", path, got)
+	}
+	// Not asked: the okurigana not known, a number, no candidates.
+	path = ""
+	for _, tc := range []struct {
+		typ   engine.HenkanType
+		word  string
+		cands []string
+	}{
+		{engine.OkuriAri, "かk", []string{"書", "描"}},
+		{engine.OkuriNasi, "#かい", []string{"#1回", "#1階"}},
+		{engine.OkuriNasi, "かい", nil},
+	} {
+		if ranked, err := d.RankCandidates(t.Context(), tc.typ, tc.word, "", "", tc.cands); ranked != nil || err != nil || path != "" {
+			t.Errorf("%s: %v %v, asked %s %+v", tc.word, ranked, err, path, got)
+		}
+	}
+	// Which score is of which is not known.
+	if ranked, err := d.RankCandidates(t.Context(), engine.OkuriNasi, "しこう", "", "", []string{"思考", "施行"}); ranked != nil || err == nil {
+		t.Errorf("3 scores for 2: %v %v", ranked, err)
+	}
+}
+
+// A server without /api/kanji/rank ranks its own conversions, and is not
+// asked for it each time.
+func TestRankCandidatesNone(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		if r.URL.Path != "/api/kanji/convert" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write([]byte(`{"candidates":["施行","思考"],"candidate_tokens":[{"text":"施行","score":-1},{"text":"思考","score":-2}]}`))
+	}))
+	defer srv.Close()
+	d := New(Params{URL: srv.URL})
+	want := []engine.Ranked{{Candidate: "施行", Score: -1}, {Candidate: "思考", Score: -2}}
+	for range 2 {
+		if ranked, err := d.RankCandidates(t.Context(), engine.OkuriNasi, "しこう", "", "", []string{"思考", "施行"}); err != nil || !slices.Equal(ranked, want) {
+			t.Errorf("ranked %v %v, want %v", ranked, err, want)
+		}
+	}
+	if !slices.Equal(paths, []string{"/api/kanji/rank", "/api/kanji/convert", "/api/kanji/convert"}) {
+		t.Errorf("asked %q", paths)
+	}
+}
+
+// A server that only ranks converts nothing, without an error.
+func TestLookupNone(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"candidates": []}`))
+	}))
+	defer srv.Close()
+	if cs, err := New(Params{URL: srv.URL}).Lookup(t.Context(), engine.OkuriNasi, "かんじ"); cs != nil || err != nil {
+		t.Errorf("lookup: %q %v", cs, err)
+	}
+}

@@ -3,13 +3,28 @@
 // (https://github.com/togatoga/karukan): POST /api/kanji/convert
 // {"hiragana", "context", "num_candidates"} gives {"candidates"}, and
 // "candidate_tokens" with their scores when the server knows them. The
-// dictionaries of such servers (dictionary/karukan) are made from it, and
-// it serves another one as it is:
+// dictionaries of such servers (dictionary/karukan, dictionary/sweet) are
+// made from it, and it serves another one as it is, whatever its model:
 //
 //	Dictionaries: []engine.Dictionary{
 //		engine.NewJisyo("~/.skk/SKK-JISYO.L", ""),
 //		convserver.New(convserver.Params{URL: "http://127.0.0.1:3001"}),
 //	},
+//
+// Wrapped as engine.Blend or engine.Rerank, it orders the candidates of the
+// dictionaries before it. A server may have a second request for that, which
+// karukan-server does not have, and give a score to every one of them: POST
+// /api/kanji/rank {"hiragana", "context", "candidates"} gives {"scores"},
+// one for each candidate in their order (RankCandidates):
+//
+//	{"hiragana": "かく", "context": "漫画を", "candidates": ["書く", "描く"]}
+//	{"scores": [-3.1, -0.2]}
+//
+// A score is the natural logarithm of the probability of the candidate, or
+// as near to it as the model has, and null for one that it cannot score.
+// The reading and the candidates have the okurigana. Of a server without the
+// request, the scores are those of its own conversions. One that only ranks
+// answers /api/kanji/convert with {"candidates": []}.
 //
 // It converts readings without okurigana as one phrase (with OkuriAri,
 // those with okurigana too: an engine.OkuriDictionary), and, with
@@ -28,22 +43,31 @@
 package convserver
 
 import (
+	"cmp"
 	"context"
+	"errors"
+	"fmt"
 	"maps"
 	"math"
 	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/Shougo/goda-skk.vim/dictionary/internal/model"
 	"github.com/Shougo/goda-skk.vim/dictionary/internal/server"
 	"github.com/Shougo/goda-skk.vim/engine"
 )
 
 // DefaultURL is where karukan-server listens by default.
 const DefaultURL = "http://127.0.0.1:3000"
+
+// rankAfter is how long a server without /api/kanji/rank is not asked for it
+// again: another one may listen there later.
+const rankAfter = time.Minute
 
 // DefaultName is the server in the errors by default.
 const DefaultName = "convserver"
@@ -64,14 +88,17 @@ type Params struct {
 	// server on the local machine (karukan's model is as fast with it, and
 	// a little better than with 10, karukan's input method's), and none for
 	// another one: the text may be anything in the buffer. Set it to send
-	// the text to another machine.
+	// the text to another machine. To rank, up to half as many more go: the
+	// text begins at the same character while some words are typed, for a
+	// server that keeps what its model has read.
 	ContextLength *int
 	// OkuriAri converts readings with okurigana too (off by default): the
 	// stem and the okurigana typed as a phrase after the text before them
 	// ("おおい" after "人が"), and the stems of the candidates that end with
 	// the okurigana ("多"). The text before tells "書く" from "掻く"; the
 	// text after ("大いに") is not typed yet. A conversion with okurigana
-	// asks the server then.
+	// asks the server then. A server with /api/kanji/rank ranks the
+	// readings with okurigana without it.
 	OkuriAri bool
 	// Margin is how much the score of the model for the first candidate
 	// must exceed that of the second for engine.Prefer to put it first
@@ -98,6 +125,8 @@ type Params struct {
 type Dictionary struct {
 	p      Params
 	server *server.Client
+	// noRank is when the server said that it has no /api/kanji/rank.
+	noRank atomic.Pointer[time.Time]
 }
 
 // New returns the dictionary.
@@ -212,6 +241,54 @@ func (d *Dictionary) LookupRank(ctx context.Context, typ engine.HenkanType, word
 	return out, err
 }
 
+// RankCandidates ranks candidates, the stems of a reading with okurigana, by
+// the scores that the server gives to each after before (/api/kanji/rank).
+// Of a server without it, they are those of LookupRank.
+func (d *Dictionary) RankCandidates(ctx context.Context, typ engine.HenkanType, word, okuri, before string, candidates []string) ([]engine.Ranked, error) {
+	if at := d.noRank.Load(); at != nil && time.Since(*at) < rankAfter {
+		return d.LookupRank(ctx, typ, word, okuri, before)
+	}
+	reading, okurigana, ok := model.Reading(typ, word, okuri)
+	if !ok {
+		return nil, nil
+	}
+	var words, full []string
+	for _, c := range candidates {
+		if model.Writable(c) {
+			words = append(words, c)
+			full = append(full, c+okurigana)
+		}
+	}
+	if len(words) == 0 {
+		return nil, nil
+	}
+	fields := d.fields(reading, model.SteadyContext(before, *d.p.ContextLength))
+	fields["candidates"] = full
+	var r struct {
+		Scores []*float64 `json:"scores"`
+	}
+	ok, err := d.server.Post(ctx, "/api/kanji/rank", fields, &r)
+	if status, is := errors.AsType[*server.StatusError](err); is &&
+		(status.Code == http.StatusNotFound || status.Code == http.StatusMethodNotAllowed) {
+		d.noRank.Store(new(time.Now()))
+		return d.LookupRank(ctx, typ, word, okuri, before)
+	}
+	if !ok {
+		return nil, err
+	}
+	if len(r.Scores) != len(words) {
+		return nil, fmt.Errorf("%s %s: %d scores for %d candidates", d.p.Name, d.p.URL, len(r.Scores), len(words))
+	}
+	var out []engine.Ranked
+	for i, s := range r.Scores {
+		if s != nil {
+			out = append(out, engine.Ranked{Candidate: words[i], Score: *s})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b engine.Ranked) int { return cmp.Compare(b.Score, a.Score) })
+	return out, nil
+}
+
 // stems are the stems of the candidates of the stem of word with okuri,
 // after before (Params.OkuriAri), each with the score of its first one.
 func (d *Dictionary) stems(ctx context.Context, word, okuri, before string) ([]scored, error) {
@@ -251,18 +328,25 @@ func isStem(s string) bool {
 	return kanji
 }
 
-// convert asks the server for the candidates of reading after before.
-func (d *Dictionary) convert(ctx context.Context, word, before string) ([]scored, error) {
+// fields are those of a request for reading after before: Params.Extra, and
+// those of the API.
+func (d *Dictionary) fields(reading, before string) map[string]any {
 	fields := maps.Clone(d.p.Extra)
 	if fields == nil {
 		fields = map[string]any{}
 	}
-	fields["hiragana"] = word
-	fields["num_candidates"] = d.p.Candidates
+	fields["hiragana"] = reading
 	delete(fields, "context")
-	if c := server.Tail(before, *d.p.ContextLength); c != "" {
-		fields["context"] = c
+	if before != "" {
+		fields["context"] = before
 	}
+	return fields
+}
+
+// convert asks the server for the candidates of reading after before.
+func (d *Dictionary) convert(ctx context.Context, word, before string) ([]scored, error) {
+	fields := d.fields(word, server.Tail(before, *d.p.ContextLength))
+	fields["num_candidates"] = d.p.Candidates
 	var r response
 	if ok, err := d.server.Post(ctx, "/api/kanji/convert", fields, &r); !ok {
 		return nil, err
@@ -307,6 +391,6 @@ func (d *Dictionary) CompleteContext(ctx context.Context, reading, before string
 var (
 	_ engine.OkuriDictionary  = (*Dictionary)(nil)
 	_ engine.SureDictionary   = (*Dictionary)(nil)
-	_ engine.RankDictionary   = (*Dictionary)(nil)
+	_ engine.CandidateRanker  = (*Dictionary)(nil)
 	_ engine.ContextCompleter = (*Dictionary)(nil)
 )

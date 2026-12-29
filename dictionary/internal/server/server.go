@@ -86,13 +86,21 @@ func (c *Client) Post(ctx context.Context, path string, fields map[string]any, o
 	case http.StatusServiceUnavailable:
 		return false, nil // the models are still loading
 	default:
-		return false, fmt.Errorf("%s %s: %s: %s", c.name, c.url, resp.Status, bytes.TrimSpace(b))
+		return false, c.error(&StatusError{resp.StatusCode, fmt.Sprintf("%s: %s", resp.Status, bytes.TrimSpace(b))})
 	}
 	if err := json.Unmarshal(b, out); err != nil {
 		return false, c.error(err)
 	}
 	return true, nil
 }
+
+// StatusError is a response that is not 200 (nor 503, no error).
+type StatusError struct {
+	Code    int
+	message string
+}
+
+func (e *StatusError) Error() string { return e.message }
 
 func (c *Client) error(err error) error {
 	return fmt.Errorf("%s %s: %w", c.name, c.url, err)
