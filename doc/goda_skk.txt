@@ -1104,11 +1104,14 @@ gollama.New({params})                                       *goda-skk-gollama*
 		On an Intel or AMD CPU, it must be built with GOAMD64=v3 (v2
 		for a CPU without AVX2, of before 2013), or the vector
 		instructions are not used and a word takes half a minute: it
-		says so in the log and does nothing.  To set it for all that
-		Go builds on the machine:
->sh
-	go env -w GOAMD64=v3
+		says so in the log and does nothing.  Set the environment
+		variable, before the plugin is built, in the vimrc:
+>vim
+	let $GOAMD64 = 'v3'
 <
+		and build it again (|goda#rebuild()|).  "go env -w GOAMD64=v3"
+		is not enough: Go does not choose the files to build by it
+		("https://go.dev/issue/72791").
 		The files of zenz are read as they are.  It cannot rank the
 		candidates with nagamochi, a model of another kind (RWKV):
 		use |goda-skk-llama| for it.

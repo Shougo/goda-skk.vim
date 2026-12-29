@@ -17,9 +17,11 @@
 //		engine.Fallback(engine.NoLearn(zenz)),
 //	},
 //
-// On amd64 it must be built with GOAMD64=v2 or higher (go env -w
-// GOAMD64=v3): the vector instructions of the model are not used without it,
-// and a word takes half a minute. Init refuses such a build.
+// On amd64 it must be built with GOAMD64=v2 or higher: the vector
+// instructions of the model are not used without it, and a word takes half
+// a minute. Init refuses such a build. It must be the environment variable:
+// go env -w GOAMD64=v3 does not set the build tag amd64.v2
+// (https://go.dev/issue/72791), which go-llama tells it by.
 package gollama
 
 import (
@@ -147,7 +149,7 @@ func (d *Dictionary) Init(context.Context) error {
 
 func (d *Dictionary) load() error {
 	if !vectorized {
-		return errors.New("built for GOAMD64=v1, with which a word takes half a minute: run `go env -w GOAMD64=v3` (v2 for a CPU without AVX2) and build again")
+		return errors.New("built for GOAMD64=v1, with which a word takes half a minute: set the environment variable GOAMD64=v3 (let $GOAMD64 = 'v3' in the vimrc; v2 for a CPU without AVX2; go env -w is not enough) and build again")
 	}
 	path, err := model.Path(d.p.Model)
 	if err != nil {
