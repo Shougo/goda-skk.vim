@@ -91,7 +91,7 @@ func (q *lookupQuery) addScored(scores, said []float64, weight float64) {
 }
 
 // addKnown adds to scores what is known of the candidates found without the
-// dictionaries wrapped with Blend: the order learned, that of the
+// dictionaries wrapped with Blend, if any: the order learned, that of the
 // dictionaries, and Config.StudyFile.
 func (q *lookupQuery) addKnown(scores []float64, f *lookupFound, x *lookupScratch) {
 	for i := range scores {

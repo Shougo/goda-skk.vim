@@ -64,9 +64,6 @@ const (
 	studyChars = 2
 	// studyAlpha smooths the counts (additive smoothing).
 	studyAlpha = 0.5
-	// studyRank is what each place down the order of the user dictionary
-	// takes from the score of a word: the order learned still counts.
-	studyRank = 0.5
 	// maxStudy bounds the events kept, the oldest dropped: when they are
 	// a quarter more, and the file when it has twice as many lines.
 	maxStudy = 100000
@@ -236,26 +233,21 @@ func (s *candidateStudy) record(before string, typ HenkanType, reading, word str
 	}
 }
 
-// apply orders cands, in the order of the user dictionary, by the score of
-// their words after the text before less studyRank for each place down
-// that order. The text is asked for only when the reading has learned
-// some.
-func (s *candidateStudy) apply(before func() string, typ HenkanType, reading string, cands []string) []string {
-	if len(cands) < 2 {
-		return cands
+// has reports whether something was confirmed for the reading.
+func (s *candidateStudy) has(typ HenkanType, reading string) bool {
+	if s == nil {
+		return false
 	}
-	scores := s.scores(before, typ, reading, cands)
-	if scores == nil {
-		return cands
-	}
-	for i := range scores {
-		scores[i] -= studyRank * float64(i)
-	}
-	return sortByScore(cands, scores)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.load()
+	return s.counts[learnKey{typ, reading}] != nil
 }
 
 // scores are the log probabilities of the words of cands after the text
-// before, by what was confirmed for the reading (nil: nothing was).
+// before, by what was confirmed for the reading (nil: nothing was). The text
+// is asked for only when something was. lookupQuery.addKnown adds them to the
+// order learned.
 func (s *candidateStudy) scores(before func() string, typ HenkanType, reading string, cands []string) []float64 {
 	if s == nil || before == nil {
 		return nil

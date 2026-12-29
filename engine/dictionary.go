@@ -444,17 +444,13 @@ func (l *library) lookupWith(ctx context.Context, typ HenkanType, word, okuri st
 		q.lookupIn(ctx, &f, &x, dictionaryName(i, d), d, opt, pattern)
 	}
 	q.lookupInflected(ctx, &f, &x)
-	blended := false
-	if !blocksOnly && pattern == word {
-		blended = q.order(ctx, &f, &x, rankers)
+	if !blocksOnly {
+		if pattern != word {
+			rankers = nil // not asked for a reading of numbers
+		}
+		q.order(ctx, &f, &x, rankers)
 	}
 	q.putPreferredFirst(&f, &x)
-	// Learned after the words before, whatever the dictionaries, the order
-	// learned and Prefer say: but not the completions, nor again after
-	// Blend, whose sum has it.
-	if !blocksOnly && !blended {
-		f.out = l.study.apply(x.beforeText, typ, word, f.out)
-	}
 	if fellBack && !blocksOnly && typ == OkuriNasi {
 		q.convertPhrase(ctx, &f, &x)
 	}
@@ -644,11 +640,12 @@ func (q *lookupQuery) finishTrace(f *lookupFound, x *lookupScratch) {
 }
 
 // order orders the candidates found by the dictionaries of rankers (their
-// indexes in library.all()), wrapped with Rerank or Blend, and reports
-// whether those of Blend did.
-func (q *lookupQuery) order(ctx context.Context, f *lookupFound, x *lookupScratch, rankers []int) (blended bool) {
+// indexes in library.all()), wrapped with Rerank or Blend, and by what was
+// learned after the text before (Config.StudyFile): the sum of addKnown,
+// also without Blend.
+func (q *lookupQuery) order(ctx context.Context, f *lookupFound, x *lookupScratch, rankers []int) {
 	if len(f.out) < 2 {
-		return false
+		return
 	}
 	// The scores of Blend are added once the Rerank ones ordered: they are
 	// those of f.out by its order.
@@ -678,6 +675,7 @@ func (q *lookupQuery) order(ctx context.Context, f *lookupFound, x *lookupScratc
 			q.rerank(f, x, ranked, opt.margin)
 		}
 	}
+	blended := false
 	scores := make([]float64, len(f.out))
 	for _, b := range blends {
 		addRanked(scores, f.out, b.ranked, b.weight)
@@ -690,12 +688,11 @@ func (q *lookupQuery) order(ctx context.Context, f *lookupFound, x *lookupScratc
 			blended = true
 		}
 	}
-	if !blended {
-		return false
+	if !blended && !q.l.study.has(q.typ, q.word) {
+		return // the order learned, then that of the dictionaries
 	}
 	q.addKnown(scores, f, x)
 	q.reorder(f, x, sortByScore(f.out, scores))
-	return true
 }
 
 // score is what sd (name) says of the candidates found: the score of each,

@@ -87,8 +87,8 @@ func TestStudyFile(t *testing.T) {
 	a.record("お金の", OkuriNasi, "こうか", "硬貨")
 	b := newCandidateStudy(path)
 	cands := []string{"硬貨", "効果"}
-	if got := b.apply(func() string { return "薬の" }, OkuriNasi, "こうか", cands); !slices.Equal(got, []string{"効果", "硬貨"}) {
-		t.Errorf("read: %q", got)
+	if got := b.scores(func() string { return "薬の" }, OkuriNasi, "こうか", cands); len(got) != 2 || got[0] >= got[1] {
+		t.Errorf("read: %v", got)
 	}
 	lines, _ := os.ReadFile(path)
 	if n := strings.Count(string(lines), "\n"); n != 4 {
