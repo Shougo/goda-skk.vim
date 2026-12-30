@@ -231,3 +231,24 @@ func TestPluginClose(t *testing.T) {
 		t.Errorf("still connected")
 	}
 }
+
+// Init that runs after Close (the plugin calls it in the background) does
+// not connect again.
+func TestInitAfterClose(t *testing.T) {
+	s := newServer(t, entries)
+	d := New(Params{Addr: s.ln.Addr().String()})
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Init(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := d.Lookup(context.Background(), engine.OkuriNasi, "かんじ"); len(got) > 0 || err != nil {
+		t.Errorf("Lookup: %q %v", got, err)
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.conn != nil {
+		t.Errorf("connected")
+	}
+}

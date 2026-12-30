@@ -54,6 +54,8 @@ type Dictionary struct {
 	r        *bufio.Reader
 	failedAt time.Time
 	dialer   net.Dialer
+	// closed: the plugin stopped. Its Init may still be about to run.
+	closed bool
 }
 
 // New returns the dictionary of the server; it connects with the first
@@ -78,6 +80,9 @@ func New(p Params) *Dictionary {
 func (d *Dictionary) Init(ctx context.Context) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.closed {
+		return nil
+	}
 	return d.connect(ctx)
 }
 
@@ -122,7 +127,8 @@ func (d *Dictionary) Complete(ctx context.Context, prefix string) ([]engine.Entr
 	return out, nil
 }
 
-// errUnreachable: the server could not be reached a moment ago.
+// errUnreachable: the server could not be reached a moment ago, or the
+// dictionary is closed.
 var errUnreachable = errors.New("not reached a moment ago")
 
 // connect makes the connection, unless there is one. d.mu is held.
@@ -130,7 +136,7 @@ func (d *Dictionary) connect(ctx context.Context) error {
 	if d.conn != nil {
 		return nil
 	}
-	if !d.failedAt.IsZero() && time.Since(d.failedAt) < retryAfter {
+	if d.closed || !d.failedAt.IsZero() && time.Since(d.failedAt) < retryAfter {
 		return errUnreachable
 	}
 	ctx, cancel := context.WithTimeout(ctx, d.p.Timeout)
@@ -205,6 +211,7 @@ func (d *Dictionary) roundTrip(ctx context.Context, req []byte) ([]byte, error) 
 func (d *Dictionary) Close() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	d.closed = true
 	if d.conn != nil {
 		d.conn.SetDeadline(time.Now().Add(d.p.Timeout))
 		d.conn.Write([]byte("0"))
