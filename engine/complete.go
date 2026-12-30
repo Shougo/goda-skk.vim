@@ -37,6 +37,9 @@ type Completion struct {
 	// Order is OrderPin for a candidate pinned for its reading, OrderDemote
 	// for one demoted, and "" for the others.
 	Order string
+	// keyOff: of CompleteTypo, one of a reading that the keys typed are a
+	// slip of, not known only by the fix learned (Config.TypoFile).
+	keyOff bool
 }
 
 // Reading returns the reading being typed, or false when none is (or the
@@ -60,8 +63,7 @@ func (p *Plugin) Reading() (Reading, bool) {
 // candidates of the
 // readings its keys may have been meant for (those of
 // Config.TypoCorrection, whatever it is), the most plausible reading
-// first: its candidates, and the reading itself in hiragana last
-// (CompleteDone does not learn it). Not with romaji not yet kana.
+// first. Not with romaji not yet kana.
 //
 // The fix learned for the reading typed (Config.TypoFile) comes first, and
 // whatever the dictionaries have: see TypoFirst for where it goes.
@@ -73,7 +75,7 @@ func (p *Plugin) CompleteTypo(ctx context.Context, r Reading) []Completion {
 	var out []Completion
 	fix, learned := p.lib.typoFixes.find(r.Kana)
 	if learned {
-		out = append(out, Completion{fix.Fix, fix.Word, order(OkuriNasi, fix.Fix, fix.Word)})
+		out = append(out, Completion{Reading: fix.Fix, Candidate: fix.Word, Order: order(OkuriNasi, fix.Fix, fix.Word)})
 	}
 	// A reading only the user dictionary has may be a typo learned
 	// (converted to katakana, say): corrected too, after it.
@@ -83,11 +85,11 @@ func (p *Plugin) CompleteTypo(ctx context.Context, r Reading) []Completion {
 	for _, t := range p.lib.typoReadings(ctx, p.cfg.KanaTable, r.Raw, r.Kana, typoMaxReadings, false) {
 		for _, c := range p.lib.lookup(ctx, OkuriNasi, t.reading, nil) {
 			if learned && t.reading == fix.Fix && candidateWord(c) == fix.Word {
+				out[0].keyOff = true
 				continue
 			}
-			out = append(out, Completion{t.reading, c, order(OkuriNasi, t.reading, candidateWord(c))})
+			out = append(out, Completion{t.reading, c, order(OkuriNasi, t.reading, candidateWord(c)), true})
 		}
-		out = append(out, Completion{Reading: t.reading, Candidate: t.reading})
 	}
 	return out
 }
@@ -107,14 +109,11 @@ func (p *Plugin) TypoFirst(ctx context.Context, typed string, typo []Completion)
 	if learned && fix.Count >= typoFixFirst {
 		return true
 	}
-	n := 0
-	if learned {
-		n = 1
-	}
+	n := slices.IndexFunc(typo, func(c Completion) bool { return c.keyOff })
 	// Not before what the user dictionary learned.
 	// Nor before a verb or an adjective typed whole (あたらしい is no typo
 	// of あたらし).
-	if len(typo) <= n || *p.cfg.TypoFirstLength == 0 {
+	if n < 0 || *p.cfg.TypoFirstLength == 0 {
 		return false
 	}
 	// A phrase corrected (no dictionary has it) is given only when sure.
@@ -151,7 +150,7 @@ func (p *Plugin) Complete(ctx context.Context, r Reading) []Completion {
 	sortByRecency(entries, learned)
 	order := p.lib.order.orders()
 	completion := func(reading, c string) Completion {
-		return Completion{reading, c, order(OkuriNasi, reading, candidateWord(c))}
+		return Completion{Reading: reading, Candidate: c, Order: order(OkuriNasi, reading, candidateWord(c))}
 	}
 	n := 0
 	for _, e := range entries {
@@ -414,7 +413,7 @@ func (p *Plugin) CompleteDone(ctx context.Context, h sdk.Host, typ HenkanType, w
 	if typ == OkuriAri {
 		okuri = strings.TrimPrefix(inserted, candidateText(candidate, affixNone))
 	}
-	// The reading itself (CompleteTypo) is not learned.
+	// The reading itself is not learned.
 	if candidate != word {
 		p.lib.learn(typ, word, okuri, candidate)
 	}

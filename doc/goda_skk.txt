@@ -1746,16 +1746,16 @@ typo		Of "skk": when no reading of a dictionary file starts
 		with the reading typed, put after
 		the others the candidates of the readings its keys may
 		have been meant for, a key off (as TypoCorrection,
-		|goda-skk-config|, whatever it is), and each reading in
-		hiragana, the most plausible reading first (false); after
+		|goda-skk-config|, whatever it is), the most plausible
+		reading first (false); after
 		the first item of the servers, which complete any reading
 		(CompleteLength of |goda-skk-karukan|), or before it for a
 		short reading, or a longer one that is not made of known
 		words (TypoFirstLength, |goda-skk-config|), that the user
 		dictionary has not learned either, nor was confirmed as it
-		is.  Their menu is the reading corrected: ▽かんき typed "kanki": 漢字,
-		感じ and かんじ, with "→かんじ".  The reading in hiragana
-		is not learned.  Not with romaji not yet kana (▽かんk).
+		is.  Their menu is the reading corrected: ▽かんき typed "kanki": 漢字
+		and 感じ, with "→かんじ".  Not with romaji not yet kana
+		(▽かんk).
 		With TypoCorrection, a candidate chosen is counted in
 		TypoFile as in a conversion, and ordered as there: the fix
 		learned for the reading typed comes after the first item

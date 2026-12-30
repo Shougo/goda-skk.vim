@@ -190,21 +190,12 @@ func TestTypo(t *testing.T) {
 	e.Line = "x"
 	e.Type("Kanki")
 	g := e.Gather(s)
-	if got, menus := sourcetest.Words(g), sourcetest.Menus(g); !slices.Equal(got, []string{"漢字", "感じ", "かんじ"}) ||
-		!slices.Equal(menus, []string{"→かんじ", "→かんじ", "→かんじ"}) {
+	if got, menus := sourcetest.Words(g), sourcetest.Menus(g); !slices.Equal(got, []string{"漢字", "感じ"}) ||
+		!slices.Equal(menus, []string{"→かんじ", "→かんじ"}) {
 		t.Errorf("gather: %v %q", got, menus)
 	}
-	// The reading in hiragana is not learned; a candidate is, for the
-	// reading corrected.
-	e.Accept(s, g.Items[2], "xかんじ")
-	e.Type("Kan")
-	if got := sourcetest.Words(e.Gather(s)); !slices.Equal(got, []string{"考え", "漢字", "感じ"}) {
-		t.Errorf("after the reading: %v", got)
-	}
-	e.Key("cancel")
-	e.Line = "x"
-	e.Type("Kanki")
-	e.Accept(s, e.Gather(s).Items[1], "x感じ")
+	// The candidate accepted is learned for the reading corrected.
+	e.Accept(s, g.Items[1], "x感じ")
 	e.Type("Kan")
 	if got := sourcetest.Words(e.Gather(s)); got[0] != "感じ" {
 		t.Errorf("learned: %v", got)
@@ -245,11 +236,11 @@ func TestTypoServer(t *testing.T) {
 		want   []string
 	}{
 		// A short reading a key off: the corrections first.
-		{5, []string{"漢字", "感じ", "かんじ", "かんき!", "かんき?"}},
-		{3, []string{"漢字", "感じ", "かんじ", "かんき!", "かんき?"}},
+		{5, []string{"漢字", "感じ", "かんき!", "かんき?"}},
+		{3, []string{"漢字", "感じ", "かんき!", "かんき?"}},
 		// A longer one: after the first item of the server.
-		{2, []string{"かんき!", "漢字", "感じ", "かんじ", "かんき?"}},
-		{0, []string{"かんき!", "漢字", "感じ", "かんじ", "かんき?"}},
+		{2, []string{"かんき!", "漢字", "感じ", "かんき?"}},
+		{0, []string{"かんき!", "漢字", "感じ", "かんき?"}},
 	} {
 		e := sourcetest.NewWithConfig(t, engine.Config{Dictionaries: []engine.Dictionary{server{}}, TypoFirstLength: new(tc.length)})
 		s := New(e.P, Params{Typo: true})
@@ -295,10 +286,10 @@ func TestTypoOrder(t *testing.T) {
 		return sourcetest.Words(e.Gather(s))
 	}
 	want := [][]string{
-		{"かんき!", "漢字", "感じ", "かんじ", "かんき?"},
-		{"かんき!", "感じ", "漢字", "かんじ", "かんき?"},
-		{"かんき!", "感じ", "漢字", "かんじ", "かんき?"},
-		{"感じ", "漢字", "かんじ", "かんき!", "かんき?"},
+		{"かんき!", "漢字", "感じ", "かんき?"},
+		{"かんき!", "感じ", "漢字", "かんき?"},
+		{"かんき!", "感じ", "漢字", "かんき?"},
+		{"感じ", "漢字", "かんき!", "かんき?"},
 	}
 	for n, w := range want {
 		got := gather()
@@ -331,7 +322,7 @@ func TestTypoLearnedReading(t *testing.T) {
 	e.Line = "x"
 	e.Type("Kanki")
 	g := e.Gather(s)
-	if got := sourcetest.Words(g); !slices.Equal(got, []string{"カンキ", "漢字", "感じ", "かんじ"}) {
+	if got := sourcetest.Words(g); !slices.Equal(got, []string{"カンキ", "漢字", "感じ"}) {
 		t.Errorf("gather: %v %q", got, sourcetest.Menus(g))
 	}
 }

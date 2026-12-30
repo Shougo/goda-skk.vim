@@ -64,9 +64,8 @@ type Params struct {
 	// ("おく*り" for 送り).
 	Okuri bool `json:"okuri"`
 	// Typo puts, after the first item, the candidates of the readings that
-	// the keys typed may have been meant for, a key off, and each reading
-	// in hiragana, when no reading of a dictionary file starts with the
-	// reading typed (see
+	// the keys typed may have been meant for, a key off, when no reading of
+	// a dictionary file starts with the reading typed (see
 	// engine.Plugin.CompleteTypo): their menu is the reading corrected
 	// ("→でんしゃ" for "でんさ" typed "denhsa"). With
 	// engine.Config.TypoCorrection, the one chosen is learned in its
