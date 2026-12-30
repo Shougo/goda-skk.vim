@@ -115,3 +115,42 @@ func TestCompleteTypoPhrase(t *testing.T) {
 		}
 	}
 }
+
+// A loanword typed right is known by the candidates of the dictionaries that
+// have it: no reading is one of ダイアログ alone.
+func TestTypoPhraseLoanword(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "SKK-JISYO.loanword")
+	if err := os.WriteFile(path, []byte(`;; okuri-ari entries.
+;; okuri-nasi entries.
+おぐ /小具/
+けいこくだいあろぐ /警告ダイアログ;ノート/
+じどうどあ /自動ドア/
+だいら /平/
+ふどう /不動/浮動/
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := newSim(t, Config{
+		Dictionaries:   []Dictionary{NewJisyo(path, "utf-8"), Fallback(convertAll{})},
+		TypoCorrection: true,
+	})
+	for _, tc := range []struct{ raw, kana, want string }{
+		{"fudoudaiarogu", "ふどうだいあろぐ", ""},
+		{"daiarogu", "だいあろぐ", ""},
+		// The typos of one are corrected.
+		{"fudoudiaarogu", "ふどうぢああろぐ", "ふどうだいあろぐ"},
+	} {
+		got := ""
+		if typo := s.p.CompleteTypo(t.Context(), Reading{Kana: tc.kana, Raw: tc.raw}); len(typo) > 0 {
+			got = typo[0].Reading
+		}
+		if got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.raw, got, tc.want)
+		}
+	}
+	for word, want := range map[string]bool{"だいあろぐ": true, "どあ": true, "のーと": false, "ふどう": false} {
+		if got := s.p.lib.hasLoanword(t.Context(), word); got != want {
+			t.Errorf("hasLoanword(%s) = %v", word, got)
+		}
+	}
+}

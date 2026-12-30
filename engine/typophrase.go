@@ -50,8 +50,10 @@ const (
 // have one for almost any two kana.
 func phraseWordCost(n int) float64 { return float64(max(6-n, 2)) }
 
-// phraseEntry is what the dictionaries have for a reading: a word, and the
-// conjugations of the stems (skk-verb-adjective-dictionary).
+// phraseEntry is what the dictionaries have for a reading: a word (or a
+// loanword of their candidates: ふどうだいあろぐ is 浮動ダイアログ typed right,
+// no typo of ふどうだいらおぐ), and the conjugations of the stems
+// (skk-verb-adjective-dictionary).
 type phraseEntry struct {
 	word bool
 	tags []string
@@ -83,6 +85,7 @@ func (p *phraseCoster) entry(ctx context.Context, reading string) phraseEntry {
 			}
 		}
 	}
+	e.word = e.word || p.l.hasLoanword(ctx, reading)
 	p.entries[reading] = e
 	return e
 }
@@ -148,7 +151,7 @@ func (l *library) unknownPhrase(ctx context.Context, reading string) bool {
 // typoPhrase returns the phrase that the keys raw (whose reading is typed)
 // may have been meant for, two of them swapped.
 func (l *library) typoPhrase(ctx context.Context, table *KanaTable, raw, typed string) (typoReading, bool) {
-	if utf8.RuneCountInString(typed) < typoPhraseMin {
+	if utf8.RuneCountInString(typed) < typoPhraseMin || l.hasLoanword(ctx, typed) {
 		return typoReading{}, false
 	}
 	e := typoEditor{raw: raw, best: map[string]float64{}}

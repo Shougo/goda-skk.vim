@@ -625,8 +625,10 @@ TypoCorrection		Correct a typo of a reading without okurigana that
 			swapped, as cold fingers do: "onegiasimasita"
 			(▽おねぎあしました) gives what the server converts
 			おねがいしました to.  The phrase is cut into words of
-			the dictionary files and the user dictionary,
-			particles and auxiliaries, and corrected when it makes
+			the dictionary files and the user dictionary, the
+			katakana in their candidates (ダイアログ of
+			警告ダイアログ: few have loanwords alone), particles
+			and auxiliaries, and corrected when it makes
 			far better words with the keys swapped back.  Clearly
 			better, the correction comes first, and otherwise
 			after the first candidate.

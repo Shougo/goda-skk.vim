@@ -40,6 +40,8 @@ type jisyo struct {
 	// conjugated: the okuri-nasi entries have stems with their
 	// conjugations (see conjugation.go).
 	conjugated bool
+	// loan is for loanwords.
+	loan loanwords
 }
 
 func newJisyo() *jisyo {
