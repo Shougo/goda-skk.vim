@@ -95,9 +95,9 @@ func (p *Plugin) CompleteTypo(ctx context.Context, r Reading) []Completion {
 // TypoFirst reports whether typo, the candidates of CompleteTypo for the
 // reading typed, go before the others, as in a conversion: the fix learned
 // for it was chosen often enough, or the reading is short
-// (Config.TypoFirstLength) and they have the readings a key off (no
-// dictionary file nor the user dictionary has a reading that starts with
-// it). They go after the first otherwise, and when a candidate of the
+// (Config.TypoFirstLength) or no phrase of known words, and they have the
+// readings a key off (no dictionary file nor the user dictionary has a
+// reading that starts with it). They go after the first otherwise, and when a candidate of the
 // reading typed is pinned, or was confirmed before though it was corrected.
 func (p *Plugin) TypoFirst(ctx context.Context, typed string, typo []Completion) bool {
 	if p.lib.order.hasPin(OkuriNasi, typed) {
@@ -114,7 +114,12 @@ func (p *Plugin) TypoFirst(ctx context.Context, typed string, typo []Completion)
 	// Not before what the user dictionary learned.
 	// Nor before a verb or an adjective typed whole (あたらしい is no typo
 	// of あたらし).
-	return len(typo) > n && p.cfg.typoFirst(typed) && !p.lib.typoFixes.isMeant(typed) && !p.lib.hasLocalPrefix(ctx, typed, true) &&
+	if len(typo) <= n || *p.cfg.TypoFirstLength == 0 {
+		return false
+	}
+	// A phrase corrected (no dictionary has it) is given only when sure.
+	first := p.cfg.typoFirst(typed) || !p.lib.hasLocalReading(ctx, typo[n].Reading) || p.lib.unknownPhrase(ctx, typed)
+	return first && !p.lib.typoFixes.isMeant(typed) && !p.lib.hasLocalPrefix(ctx, typed, true) &&
 		!p.lib.inflected(ctx, typed)
 }
 

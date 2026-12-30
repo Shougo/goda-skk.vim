@@ -367,15 +367,31 @@ func (t *KanaTable) romaji(reading string) (string, bool) {
 type typoReading struct {
 	reading string
 	cost    float64
-	// twoKeys: an edit of two keys.
-	twoKeys bool
+	// unsure: an edit of two keys, or a phrase (typoPhrase) that may have
+	// been typed right.
+	unsure bool
+	// phrase: no dictionary has the reading, its words only (typoPhrase).
+	phrase bool
+}
+
+// reading is the kana that the keys romaji type ("n" at the end is ん, as
+// the conversion confirms it), or false when some are left or dropped.
+func (t *KanaTable) reading(romaji string) (string, bool) {
+	kana, feed, ok := t.kana(romaji, true)
+	if ok && feed != "" {
+		if r, found := t.find(feed); found && r.Func == "" {
+			kana, feed = kana+r.Kana, ""
+		}
+	}
+	return kana, ok && feed == ""
 }
 
 // typoReadings returns the readings without okurigana, at most limit, that
 // the keys raw (whose reading typed is typed) may have been meant for: the
 // edits of raw whose reading is in a dictionary file or the user dictionary,
-// the most plausible first. twoEdits also tries the edits of two keys, when
-// one key is not enough.
+// the most plausible first. When there are none, that of a phrase
+// (typoPhrase). twoEdits also tries the edits of two keys, when one key is not
+// enough, and gives a phrase that is unsure.
 func (l *library) typoReadings(ctx context.Context, table *KanaTable, raw, typed string, limit int, twoEdits bool) []typoReading {
 	if !typoKeys(raw) || utf8.RuneCountInString(typed) < 2 {
 		return nil
@@ -387,23 +403,22 @@ func (l *library) typoReadings(ctx context.Context, table *KanaTable, raw, typed
 			if i >= max || ctx.Err() != nil {
 				return
 			}
-			kana, feed, ok := table.kana(e.romaji, true)
-			if ok && feed != "" {
-				// "n" at the end is ん, as the conversion confirms it.
-				if r, found := table.find(feed); found && r.Func == "" {
-					kana, feed = kana+r.Kana, ""
-				}
-			}
-			if !ok || feed != "" || utf8.RuneCountInString(kana) < 2 || seen[kana] || !isKanaReading(kana) {
+			kana, ok := table.reading(e.romaji)
+			if !ok || utf8.RuneCountInString(kana) < 2 || seen[kana] || !isKanaReading(kana) {
 				continue
 			}
 			seen[kana] = true
 			if l.hasLocalReading(ctx, kana) {
-				out = append(out, typoReading{kana, e.cost, twoKeys})
+				out = append(out, typoReading{reading: kana, cost: e.cost, unsure: twoKeys})
 			}
 		}
 	}
 	check(typoEdits(raw, true), typoMaxChecked, false)
+	if len(out) == 0 {
+		if r, ok := l.typoPhrase(ctx, table, raw, typed); ok && (twoEdits || !r.unsure) {
+			return []typoReading{r}
+		}
+	}
 	if len(out) == 0 && twoEdits && len(raw) >= typoTwoEditsMinKeys {
 		check(typoTwoEdits(raw, typoTwoEditsChecked), typoTwoEditsChecked, true)
 	}

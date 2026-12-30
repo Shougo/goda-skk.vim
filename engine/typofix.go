@@ -335,7 +335,7 @@ func (c *Context) confirmTypoFix(reading, cand string) {
 // typoMeant is told that word was confirmed for reading as typed, though it
 // was corrected: kept where the corrections could come before it.
 func (l *library) typoMeant(ctx context.Context, cfg *Config, reading, word string) {
-	if cfg.typoFirst(reading) && !l.hasLocalReading(ctx, reading) && !l.inflected(ctx, reading) {
+	if (cfg.typoFirst(reading) || l.unknownPhrase(ctx, reading)) && !l.hasLocalReading(ctx, reading) && !l.inflected(ctx, reading) {
 		l.typoFixes.meant(reading, word)
 	}
 }

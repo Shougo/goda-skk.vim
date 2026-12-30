@@ -604,21 +604,35 @@ TypoCorrection		Correct a typo of a reading without okurigana that
 			A reading that only a Fallback
 			dictionary converts (|goda-skk-karukan|, which
 			converts any reading) gets them too, after its first
-			candidate, or before it for a short reading
+			candidate, or before it when they are more likely
 			(TypoFirstLength).  So does a reading that only the
 			user dictionary has (a typo learned, converted to
 			katakana with RegisterConvertResult), after what it
 			learned.  The edits follow the typo corrector of
 			Mozlumi.
+			A phrase that no dictionary has as a whole is
+			corrected too, when two keys next to each other were
+			swapped, as cold fingers do: "onegiasimasita"
+			(▽おねぎあしました) gives what the server converts
+			おねがいしました to.  The phrase is cut into words of
+			the dictionary files and the user dictionary,
+			particles and auxiliaries, and corrected when it makes
+			far better words with the keys swapped back.  Clearly
+			better, the correction comes first, and otherwise
+			after the first candidate.
 
 TypoFirstLength		With TypoCorrection, a reading of at most this many
 			characters that only a Fallback dictionary converts
 			gets the candidates of a reading a key off (an edit
 			of one key) first, before those of the Fallback
 			dictionary (5; new(0) for never): "mondia" (▽もんぢあ,
-			a and i swapped) gives 問題 first.  A longer one is
-			more likely a phrase that only the Fallback
-			dictionary knows.  The fix learned (TypoFile) stays
+			a and i swapped) gives 問題 first.  A longer one may
+			be a phrase that only the Fallback dictionary knows:
+			it gets them first only when it is not made of known
+			words ("onegiasimasu", ▽おねぎあします, gives
+			お願いします first, but ▽けんきゅうに is 研究 and a
+			particle, not 研究員).  new(0) is also never for
+			these.  The fix learned (TypoFile) stays
 			first of them.  A verb or an adjective typed without
 			its okurigana is no typo, when a conjugation
 			dictionary (skk-verb-adjective-dictionary) has it:
@@ -1656,10 +1670,10 @@ typo		Of "skk": when no reading of a dictionary file starts
 		hiragana, the most plausible reading first (false); after
 		the first item of the servers, which complete any reading
 		(CompleteLength of |goda-skk-karukan|), or before it for a
-		short reading (TypoFirstLength, |goda-skk-config|) that
-		the user dictionary has not learned either, nor was
-		confirmed as it is.  Their
-		menu is the reading corrected: ▽かんき typed "kanki": 漢字,
+		short reading, or a longer one that is not made of known
+		words (TypoFirstLength, |goda-skk-config|), that the user
+		dictionary has not learned either, nor was confirmed as it
+		is.  Their menu is the reading corrected: ▽かんき typed "kanki": 漢字,
 		感じ and かんじ, with "→かんじ".  The reading in hiragana
 		is not learned.  Not with romaji not yet kana (▽かんk).
 		With TypoCorrection, a candidate chosen is counted in

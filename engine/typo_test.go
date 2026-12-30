@@ -461,7 +461,7 @@ func TestTypoCorrectionLearnedLong(t *testing.T) {
 	if err := os.WriteFile(path, []byte(";; okuri-nasi entries.\nしゅうせいあん /修正案/\nしゅうせいあい /集成愛/\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s := newSim(t, Config{Dictionaries: []Dictionary{NewJisyo(path, "utf-8"), Fallback(convertAll{})}, TypoCorrection: true})
+	s := newSim(t, Config{Dictionaries: []Dictionary{NewJisyo(path, "utf-8"), Fallback(convertAll{})}, TypoCorrection: true, TypoFirstLength: new(0)})
 	for n, want := range [][]string{
 		{"しゅうせいあ!", "集成愛", "修正案"},
 		{"しゅうせいあ!", "修正案", "集成愛"},
@@ -676,7 +676,7 @@ func TestLookupTyposLimit(t *testing.T) {
 	j := memDict{nasi: map[string][]string{
 		"でんば": {"電場"}, "でん": {"殿"}, "でんだ": {"伝田"}, "でんわ": {"電話"},
 	}}
-	readings := []typoReading{{"でんば", 1, false}, {"でん", 1, false}, {"でんだ", 1.3, false}, {"でんわ", 1.3, false}}
+	readings := []typoReading{{reading: "でんば"}, {reading: "でん"}, {reading: "でんだ"}, {reading: "でんわ"}}
 	before := func() string { return "会社に" }
 	words := func(l *library, limit int) []string {
 		var out []string

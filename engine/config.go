@@ -99,8 +99,11 @@ type Config struct {
 	// dictionary that its keys typed may have been meant for, a key off
 	// ("でんさ" typed "denhsa" gets 電車 of でんしゃ), before the
 	// registration (default false); a reading that only a Fallback
-	// dictionary converts, after its first candidate. A dictionary wrapped
-	// with Blend orders those readings by the text before.
+	// dictionary converts, after its first candidate or before it
+	// (TypoFirstLength). A phrase that no dictionary has as a whole is
+	// corrected when two of its keys were swapped (おねぎあしました). A
+	// dictionary wrapped with Blend orders those readings by the text
+	// before.
 	TypoCorrection bool
 	// TypoFile keeps the typos fixed by typing again, with
 	// TypoCorrection, in JSON Lines (default: UserDictionary with ".typo";
@@ -127,8 +130,9 @@ type Config struct {
 	// TypoFirstLength: with TypoCorrection, a reading of at most this
 	// many characters that only a Fallback dictionary converts gets the
 	// candidates of a reading a key off first, before those of the
-	// Fallback dictionary (default 5; new(0) for never). A longer one is
-	// more likely a phrase that only it knows. Not for a verb or an
+	// Fallback dictionary (default 5; new(0) for never). A longer one may
+	// be a phrase that only it knows: first only when it is not made of
+	// known words (おねぎあします), nor with new(0). Not for a verb or an
 	// adjective of a conjugation dictionary typed without okurigana
 	// ("あたらしい"): it is no typo. Nor for a reading that was confirmed as
 	// it is before (kept in TypoFile), or with a candidate pinned.

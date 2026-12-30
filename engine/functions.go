@@ -449,10 +449,10 @@ func (s *state) backToReading() {
 // (Config.TypoCorrection): they come before the registration. A reading
 // that only a Fallback dictionary converts (dictionary/karukan, which
 // converts any reading) gets them after its first candidate, or before it
-// for a short reading (Config.TypoFirstLength) a key off, unless it is a
-// verb or an adjective typed without its okurigana (library.inflected), a
-// reading confirmed as it is before (typoFixes.isMeant), or one with a
-// candidate pinned, which stays first.
+// when they are more likely (typoComesFirst), unless it is a verb or an
+// adjective typed without its okurigana (library.inflected), a reading
+// confirmed as it is before (typoFixes.isMeant), or one with a candidate
+// pinned, which stays first.
 func typoCandidates(c *Context, fellBack bool) {
 	s := &c.state
 	if s.mode != modeOkuriNasi || s.affix != affixNone || s.directInput {
@@ -465,11 +465,10 @@ func typoCandidates(c *Context, fellBack bool) {
 	pinned := c.pinnedFirst()
 	pos := max(min(1, len(s.candidates)), pinned)
 	readings := c.lib.typoReadings(c.ctx, s.table, raw, s.word, typoMaxRanked, true)
-	if fellBack && len(readings) > 0 && !readings[0].twoKeys && c.cfg.typoFirst(s.word) &&
+	if fellBack && len(readings) > 0 && c.typoComesFirst(readings[0], s.word) &&
 		pinned == 0 && !c.lib.typoFixes.isMeant(s.word) && !c.lib.inflected(c.ctx, s.word) {
-		// A short reading a key off one of the dictionaries: more likely
-		// a typo than a word only the Fallback dictionary knows. The
-		// fix learned (typoFixCandidate) stays first of them.
+		// More likely a typo than what only the Fallback dictionary
+		// knows. The fix learned (typoFixCandidate) stays first of them.
 		pos = 0
 		if r, ok := s.readings[1]; ok && len(s.candidates) > 1 {
 			fix := s.candidates[1]
@@ -495,6 +494,15 @@ func typoCandidates(c *Context, fellBack bool) {
 		s.insertCandidates(pos, r.reading, cands)
 		pos += len(cands)
 	}
+}
+
+// typoComesFirst reports whether r, the most plausible reading that typed
+// may have been meant for, comes before typed itself: for a short reading a
+// key off one of the dictionaries, and for a longer one that is no phrase of
+// known words either.
+func (c *Context) typoComesFirst(r typoReading, typed string) bool {
+	return !r.unsure && *c.cfg.TypoFirstLength > 0 &&
+		(r.phrase || c.cfg.typoFirst(typed) || c.lib.unknownPhrase(c.ctx, typed))
 }
 
 // pinnedFirst is how many of the first candidates are pinned: the
