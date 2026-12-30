@@ -336,6 +336,43 @@ func TestCompleteMixedLearnedLongOkuri(t *testing.T) {
 	}
 }
 
+// The rest of a phrase is no okurigana: those with more than
+// MaxCompleteOkuriLength kana of it are left out, learned or not.
+func TestMaxCompleteOkuriLength(t *testing.T) {
+	dict := memDict{ari: map[string][]string{
+		"こn":  {"込", "混"},
+		"かi":  {"書"},
+		"たべr": {"食"},
+	}}
+	for _, tc := range []struct {
+		max  *int
+		kana string
+		want []string
+	}{
+		{nil, "こんごやりたいことがあれば", nil},
+		{nil, "かいてみた", []string{"書いてみた"}},
+		{nil, "かいてみたい", nil},
+		{nil, "たべられた", []string{"食られた"}},
+		{new(1), "かい", []string{"書い"}},
+		{new(1), "かいた", nil},
+		{new(0), "こんごやりたいことがあれば", []string{"混んごやりたいことがあれば", "込んごやりたいことがあれば"}},
+	} {
+		s := newSim(t, Config{Dictionaries: []Dictionary{dict}, MaxCompleteOkuriLength: tc.max})
+		s.p.lib.learn(OkuriAri, "こn", "ん", "混")
+		r := Reading{Kana: tc.kana}
+		var okuri, mixed []string
+		for _, c := range s.p.CompleteOkuri(t.Context(), r) {
+			okuri = append(okuri, c.Candidate+c.Okuri)
+		}
+		for _, c := range s.p.CompleteMixed(t.Context(), r) {
+			mixed = append(mixed, c.Candidate+c.Okuri)
+		}
+		if !slices.Equal(okuri, tc.want) || !slices.Equal(mixed, tc.want) {
+			t.Errorf("%s: %v, mixed %v, want %v", tc.kana, okuri, mixed, tc.want)
+		}
+	}
+}
+
 func TestSplitReading(t *testing.T) {
 	for _, tc := range []struct {
 		oc   OkuriCompletion

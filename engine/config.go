@@ -78,6 +78,12 @@ type Config struct {
 	// whole phrases (dictionary/karukan) would fill it with entries used
 	// once. A word registered is kept whatever its length.
 	MaxLearnLength int
+	// MaxCompleteOkuriLength: the completion has no candidates with more
+	// than this many kana of okurigana (default 4; new(0) for no limit).
+	// Any beginning of a phrase is a stem with okurigana, the rest of the
+	// phrase: 込んごやりたいことがあれば, of こんごやりたいことがあれば. The
+	// conversions keep them.
+	MaxCompleteOkuriLength *int
 	// SetUndoPoint makes a confirmed conversion a step of undo (default
 	// true).
 	SetUndoPoint *bool
@@ -155,6 +161,8 @@ var Defaults = Config{
 	ShowCandidatesCount: new(4),
 	SelectCandidateKeys: "asdfjkl",
 	TypoFirstLength:     new(5),
+
+	MaxCompleteOkuriLength: new(4),
 }
 
 // fill returns c with the defaults filled in, or an error for an invalid
@@ -208,6 +216,9 @@ func (c *Config) fillDefaults() {
 	}
 	if c.TypoFirstLength == nil || *c.TypoFirstLength < 0 {
 		c.TypoFirstLength = new(*Defaults.TypoFirstLength)
+	}
+	if c.MaxCompleteOkuriLength == nil || *c.MaxCompleteOkuriLength < 0 {
+		c.MaxCompleteOkuriLength = new(*Defaults.MaxCompleteOkuriLength)
 	}
 	if c.SelectCandidateKeys == "" {
 		c.SelectCandidateKeys = Defaults.SelectCandidateKeys

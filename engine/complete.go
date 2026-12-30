@@ -246,12 +246,17 @@ func (oc OkuriCompletion) SplitReading() string {
 
 // CompleteOkuri returns the candidates with okurigana of r, for each way
 // to split it, the longest stem first; those of the okuri block of the
-// okurigana (see lookupOkuri of jisyo) first.
+// okurigana (see lookupOkuri of jisyo) first. Not those with more okurigana
+// than Config.MaxCompleteOkuriLength.
 func (p *Plugin) CompleteOkuri(ctx context.Context, r Reading) []OkuriCompletion {
 	kana := []rune(r.Kana)
 	order := p.lib.order.orders()
+	shortest := 1
+	if n := *p.cfg.MaxCompleteOkuriLength; n > 0 {
+		shortest = max(1, len(kana)-n)
+	}
 	var out []OkuriCompletion
-	for i := len(kana) - 1; i >= 1; i-- {
+	for i := len(kana) - 1; i >= shortest; i-- {
 		okuri := string(kana[i:])
 		stem := string(kana[:i])
 		word := okuriWord(stem, okuri)

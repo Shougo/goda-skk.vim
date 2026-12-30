@@ -548,6 +548,16 @@ MaxLearnLength		Readings longer than this many characters are not
 			MaxLearnLength: 10,
 <
 
+MaxCompleteOkuriLength	The completion (|goda-skk-completion|) has no
+			candidates with more than this many kana of okurigana
+			(4; new(0) for no limit).  Any beginning of a phrase
+			is a stem with okurigana, the rest of the phrase:
+			込んごやりたいことがあれば, of
+			こんごやりたいことがあれば.  The conversions keep
+			them: >go
+			MaxCompleteOkuriLength: new(3),
+<
+
 SetUndoPoint		A conversion confirmed is a step of undo (true).
 
 SahenConvert		Convert a reading with okurigana of a suru-verb with
@@ -1597,7 +1607,8 @@ being typed (▽):
 		of each, its first candidate (the last learned) before the
 		others: learning 漢字 does not bring up 幹事 and 監事.
 "skkokuri"	Its candidates with okurigana (▽おくり: 送り, 贈り); as
-		skkeleton_okuri.
+		skkeleton_okuri.  Not with more than 4 kana of okurigana
+		(MaxCompleteOkuriLength of |goda-skk-config|).
 
 A completion accepted is learned, and kakuteiUndo takes it back.  The
 candidates pinned and demoted (|goda-skk-key-functions| pin and demote) are
