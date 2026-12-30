@@ -112,9 +112,14 @@ const Default = "zenz-v3.1-small"
 // ~/.local/share, where tools/llama-server.sh and dictionary/gollama/zenz put it.
 func Path(path string) (string, error) {
 	if path == "" {
-		dir, err := Directory()
+		dir, err := DataDirectory("llama")
 		return filepath.Join(dir, Default+".gguf"), err
 	}
+	return Expand(path)
+}
+
+// Expand is path with the home directory for "~/".
+func Expand(path string) (string, error) {
 	if rest, ok := strings.CutPrefix(path, "~/"); ok {
 		home, err := os.UserHomeDir()
 		return filepath.Join(home, rest), err
@@ -122,11 +127,12 @@ func Path(path string) (string, error) {
 	return path, nil
 }
 
-// Directory is that of the models.
-func Directory() (string, error) {
+// DataDirectory is where the files of a dictionary, name, are downloaded:
+// goda-skk/name in $XDG_DATA_HOME, or ~/.local/share.
+func DataDirectory(name string) (string, error) {
 	if data := os.Getenv("XDG_DATA_HOME"); data != "" {
-		return filepath.Join(data, "goda-skk", "llama"), nil
+		return filepath.Join(data, "goda-skk", name), nil
 	}
 	home, err := os.UserHomeDir()
-	return filepath.Join(home, ".local", "share", "goda-skk", "llama"), err
+	return filepath.Join(home, ".local", "share", "goda-skk", name), err
 }

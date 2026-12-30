@@ -1,4 +1,4 @@
-package main
+package download
 
 import (
 	"crypto/sha256"
@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func TestDownload(t *testing.T) {
+func TestFile(t *testing.T) {
 	asked := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked++
@@ -26,7 +26,7 @@ func TestDownload(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "a", "b")
 	path := filepath.Join(dir, "model.gguf")
 	for _, bad := range [][2]string{{"/none", sum}, {"/model", "00"}} {
-		if err := download(path, srv.URL+bad[0], bad[1]); err == nil {
+		if err := File(path, srv.URL+bad[0], bad[1]); err == nil {
 			t.Errorf("%s: no error", bad)
 		}
 		if _, err := os.Stat(path); err == nil {
@@ -35,7 +35,7 @@ func TestDownload(t *testing.T) {
 	}
 	asked = 0
 	for range 2 { // the second time, it is there
-		if err := download(path, srv.URL+"/model", sum); err != nil {
+		if err := File(path, srv.URL+"/model", sum); err != nil {
 			t.Fatal(err)
 		}
 	}
