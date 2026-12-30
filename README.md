@@ -23,7 +23,9 @@ other servers with their API, whatever the model (`dictionary/convserver`;
 [Mitsume](https://github.com/sizumita/mitsume-engine)), and llama-server of
 [llama.cpp](https://github.com/ggml-org/llama.cpp) with a model of kana-kanji
 conversion in a GGUF file (`dictionary/llama`), or the same model without a
-server (`dictionary/gollama`), can be dictionaries. Statistics of Wikipedia
+server (`dictionary/gollama`), and the engine of
+[Setsuna IME](https://github.com/esehehelp/setsuna-ime), without a server too
+(`dictionary/setsuna`), can be dictionaries. Statistics of Wikipedia
 (`dictionary/stats`) tell homophones apart by the text before them, without a
 server.
 

@@ -1246,6 +1246,65 @@ gollama.New({params})                                       *goda-skk-gollama*
 		against 36 for one after another text.  It takes 140 MB of
 		memory, in the plugin.
 
+setsuna.New({params})                                       *goda-skk-setsuna*
+		Conversion of phrases by the engine of Setsuna IME
+		("https://github.com/esehehelp/setsuna-ime"), a small model
+		that writes the whole conversion at once; package
+		github.com/Shougo/goda-skk.vim/dictionary/setsuna.  There is
+		no server: the plugin runs setsuna-engine, talks to it by its
+		standard input and output, and stops it when it ends.
+>go
+	engine.Fallback(engine.NoLearn(setsuna.New(setsuna.Params{
+		Candidates: 10, CompleteLength: 3}))),
+<
+		To download the engine and the models (each file checked by
+		its SHA-256) into ~/.local/share/goda-skk/setsuna, or
+		goda-skk/setsuna of $XDG_DATA_HOME, for Linux and MS-Windows
+		on x86-64:
+>sh
+	go run github.com/Shougo/goda-skk.vim/dictionary/setsuna/install@latest
+<
+		For another system, build the engine ("cargo build --release
+		-p setsuna-engine" in Setsuna IME, 0.4.1 or later), copy it
+		there, and add "-models" to download the models only.
+		{params} (setsuna.Params):
+		Candidates	the number of candidates at most (default 5;
+				the engine gives up to 20)
+		ContextLength	how many characters of the text before the
+				reading the engine is told (default 40, new(0)
+				for none)
+		CompleteLength	the length, in kana, from which the reading
+				typed is completed with its conversion (0, the
+				default: none)
+		Timeout		bounds a request (default 1 second)
+		Directory	the directory of the engine and the models
+		Engine		setsuna-engine, from Directory, as those below
+		Model		the manifest of the model that converts
+				(default Diphylleia-v1.1-flash)
+		Reranker	the manifest of the model that orders the
+				conversions (default Primula-v1.1-small,
+				new("") for none)
+		Analyzer	the manifest of what reads the text before for
+				the model (default that of setsuna-ime-dict,
+				new("") for none)
+		Args		more arguments of "setsuna-engine daemon"
+		It converts readings without okurigana, and leaves out what is
+		in hiragana only or katakana only, as |goda-skk-convserver|.
+		The engine is not told the candidates of the other
+		dictionaries: to order them (|goda-skk-blend|), use another
+		one, |goda-skk-mitsume| say, which also marks the words that
+		may be wrong (|goda-skk-doubt|).
+		Sentences right (the notation apart), of 200 that the text
+		before decides (IME Benchmark system, JA-CTX), and of 200 of
+		AJIMEE-Bench with it, and the time of one (median, 4 cores):
+			setsuna				155 175  20 to 27 ms
+			sweet-server, zenz-v3.1-small	135 174  about 20 ms
+			mitsume				173 190  about 100 ms
+		The engine takes about 100 MB of memory.  With DoubtMargin 1
+		and |goda-skk-mitsume|, 53% of the phrases that it converted
+		wrong (138 of 636) have a word marked, and 8% of the right
+		ones; with those of sweet-server (157 wrong), 54% and 9%.
+
 stats.New({params})                                           *goda-skk-stats*
 		Statistics of the Japanese Wikipedia, for |goda-skk-blend|,
 		without a server; package
@@ -1316,9 +1375,9 @@ engine.NoLearn({dictionary})                                *goda-skk-nolearn*
 		dictionary when they are confirmed, unless a dictionary
 		that is not NoLearn gives them too; a word registered is
 		learned.  Wrap |goda-skk-karukan|, |goda-skk-sweet|,
-		|goda-skk-mitsume|, |goda-skk-llama| or |goda-skk-google|
-		with it: the phrases they convert would fill the user
-		dictionary with entries used once.
+		|goda-skk-mitsume|, |goda-skk-llama|, |goda-skk-setsuna| or
+		|goda-skk-google| with it: the phrases they convert would fill
+		the user dictionary with entries used once.
 
 engine.Fallback({dictionary})                              *goda-skk-fallback*
 		{dictionary} looked up only when the dictionaries before
@@ -1442,7 +1501,8 @@ stays in them. >go
 The text may be anything in the buffer: a password, a secret.  Only
 |goda-skk-karukan|, |goda-skk-sweet|, |goda-skk-convserver|
 (|goda-skk-mitsume|) and |goda-skk-llama|, which keep it on the local machine unless told
-otherwise, and |goda-skk-gollama|, in the plugin itself, are;
+otherwise, and |goda-skk-gollama| and |goda-skk-setsuna|, in the plugin itself
+or a program that it runs, are;
 |goda-skk-google| is not told it, and neither is
 |goda-skk-skkserv|, whose protocol has no room for it.  Write a
 ContextDictionary that sends it out of the machine only knowing that.
