@@ -206,6 +206,28 @@ func (u *UserDictionary) recencyOkuri(word, okuri string) (int64, bool) {
 	return at, true
 }
 
+// learnedOkuri reports whether the user dictionary has candidate for word, a
+// reading with okurigana, typed with okuri: in its okuri block, or in none
+// (another SKK wrote it).
+func (u *UserDictionary) learnedOkuri(word, okuri, candidate string) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	has := func(cs []string) bool {
+		return slices.ContainsFunc(cs, func(c string) bool { return candidateWord(c) == candidate })
+	}
+	other := false
+	items := u.j.items(OkuriAri, word)
+	for _, it := range items {
+		if o, block, ok := parseBlock(it); ok && has(block) {
+			if o == okuriKey(okuri) {
+				return true
+			}
+			other = true
+		}
+	}
+	return !other && has(candidates(items))
+}
+
 // Purge removes candidate from the candidates of word, with those of the
 // same word whatever their annotations (see candidateWord), its okuri
 // blocks included, and writes the file.

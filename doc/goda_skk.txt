@@ -785,6 +785,11 @@ engine.NewTSV({path})                                           *goda-skk-tsv*
 		okurigana may start after the kana the stem ends with
 		too ("TabeRu", "TaBeru" 食べる).  Classical conjugations
 		(@verb-bungo-*) are not converted.
+		With one, the completion (|goda-skk-completion|) leaves out
+		the candidates with 2 or more kana of okurigana that no
+		conjugation takes (▽こんご: not 込んご, of 込む), by the
+		first 2 kana.  A word with okurigana that is no verb nor
+		adjective (静かに) completes with them once it was confirmed.
 		Registering a word for a reading with okurigana
 		(|goda-skk-register|), <Tab> completes its conjugation
 		("思" to "思;@verb-5-w", the next one again; those that
@@ -1608,7 +1613,9 @@ being typed (▽):
 		others: learning 漢字 does not bring up 幹事 and 監事.
 "skkokuri"	Its candidates with okurigana (▽おくり: 送り, 贈り); as
 		skkeleton_okuri.  Not with more than 4 kana of okurigana
-		(MaxCompleteOkuriLength of |goda-skk-config|).
+		(MaxCompleteOkuriLength of |goda-skk-config|).  With a conjugation
+		dictionary, only with okurigana that a conjugation takes
+		(|goda-skk-conjugation|).
 
 A completion accepted is learned, and kakuteiUndo takes it back.  The
 candidates pinned and demoted (|goda-skk-key-functions| pin and demote) are

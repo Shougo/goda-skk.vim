@@ -37,6 +37,9 @@ type jisyo struct {
 	// ariLines and nasiLines are the readings in the order of their lines
 	// in the file (the user dictionary keeps it).
 	ariLines, nasiLines []string
+	// conjugated: the okuri-nasi entries have stems with their
+	// conjugations (see conjugation.go).
+	conjugated bool
 }
 
 func newJisyo() *jisyo {
@@ -79,6 +82,8 @@ func parseJisyo(text string, lines bool) *jisyo {
 	j := &jisyo{
 		okuriAri:  make(map[string]string, strings.Count(text[:nasi], "\n")),
 		okuriNasi: make(map[string]string, strings.Count(text[nasi:], "\n")),
+
+		conjugated: strings.Contains(text[nasi:], ";@verb-"),
 	}
 	var cur map[string]string
 	ari := false
