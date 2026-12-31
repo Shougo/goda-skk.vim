@@ -18,6 +18,9 @@ const (
 	maxReadings = 4
 	// maxAfterText is how many characters after a text choose its reading.
 	maxAfterText = 8
+	// maxTextAfter is how many characters after what is converted again
+	// a dictionary is told (AfterRanker), which says how much it takes.
+	maxTextAfter = 40
 	// readingRank is what each place down the readings, the likeliest by
 	// the dictionaries first, takes from the score of a ReadingRanker.
 	readingRank = 2
@@ -34,6 +37,8 @@ type textReadings struct {
 	// after is the likeliest reading of the text after it, up to a
 	// punctuation mark ("": unknown), to choose one of several by.
 	after string
+	// textAfter is that text itself, for an AfterRanker.
+	textAfter string
 }
 
 // textParticles are what follows a noun, not a verb written with its first
@@ -239,7 +244,7 @@ func reconvertText(c *Context, text string, t textReadings) {
 		s.mode, s.okuriFeed = modeOkuriAri, okuri
 	}
 	c.typoLast, c.typoRetry = nil, nil
-	s.kind, s.index, s.guessed = stateHenkan, -1, true
+	s.kind, s.index, s.guessed, s.after = stateHenkan, -1, true, t.textAfter
 	s.word = okuriWord(readings[0], okuri)
 	s.candidates, s.readings = nil, nil
 	typ := s.mode.henkanType()
@@ -256,7 +261,8 @@ func reconvertText(c *Context, text string, t textReadings) {
 	// of the likeliest reading.
 	same, sameReading := "", -1
 	for i, r := range readings {
-		for _, cand := range c.lib.lookupOkuri(c.ctx, typ, okuriWord(r, okuri), okuri, c.before) {
+		cs, _ := c.lib.lookupAfter(c.ctx, typ, okuriWord(r, okuri), okuri, c.before, s.after)
+		for _, cand := range cs {
 			if candidateText(cand, affixNone)+okuri != text {
 				found[i] = append(found[i], cand)
 			} else if sameReading < 0 {
@@ -278,6 +284,19 @@ func reconvertText(c *Context, text string, t textReadings) {
 		add(min(1, len(s.candidates)), sameReading, same)
 	}
 	henkanForward(c, "")
+}
+
+// textAfter is what line has from its byte end, for an AfterRanker: the
+// characters before a control one, maxTextAfter at most.
+func textAfter(line string, end int) string {
+	n := 0
+	for i, r := range line[end:] {
+		if n == maxTextAfter || unicode.IsControl(r) {
+			return line[end : end+i]
+		}
+		n++
+	}
+	return line[end:]
 }
 
 func isKanji(r rune) bool { return isHan(r) || r == '々' || r == 'ヶ' }

@@ -63,7 +63,7 @@ func TestConvertPhrase(t *testing.T) {
 			Blend(ranker, 1),
 			Fallback(NoLearn(memDict{nasi: map[string][]string{tc.reading: tc.server}})),
 		}}
-		got, fellBack := l.lookupFallback(t.Context(), OkuriNasi, tc.reading, "", func() string { return "" })
+		got, fellBack := l.lookupAfter(t.Context(), OkuriNasi, tc.reading, "", func() string { return "" }, "")
 		if !slices.Equal(got, tc.want) || !fellBack {
 			t.Errorf("%s %q: %q, %v, want %q", tc.reading, tc.server, got, fellBack, tc.want)
 		}

@@ -31,6 +31,11 @@ func TestSteadyContext(t *testing.T) {
 	if got := Context("あ\tいう", 3); got != "\u3000いう" {
 		t.Errorf("Context: %q", got)
 	}
+	for n, want := range []string{"", "あ", "あ\u3000", "あ\u3000い", "あ\u3000い"} {
+		if got := After("あ\t\uEE00い", n); got != want {
+			t.Errorf("After %d: %q, want %q", n, got, want)
+		}
+	}
 }
 
 func TestReading(t *testing.T) {

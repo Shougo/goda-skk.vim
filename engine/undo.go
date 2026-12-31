@@ -218,12 +218,12 @@ func kakuteiUndo(c *Context, _ string) {
 }
 
 // convertKana converts reading (hiragana, kana selected in Visual mode) as
-// if it was typed: its candidates are chosen, after the cursor.
-func convertKana(c *Context, reading string) {
+// if it was typed before after: its candidates are chosen, after the cursor.
+func convertKana(c *Context, reading, after string) {
 	s := &c.state
 	if reading == "" || s.typed() {
 		return
 	}
-	s.mode, s.henkanFeed = modeOkuriNasi, reading
+	s.mode, s.henkanFeed, s.after = modeOkuriNasi, reading, after
 	henkanFirst(c, "")
 }

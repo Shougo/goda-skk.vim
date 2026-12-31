@@ -22,7 +22,13 @@
 //
 // A score is the natural logarithm of the probability of the candidate, or
 // as near to it as the model has, and null for one that it cannot score.
-// The reading and the candidates have the okurigana. Of a server without the
+// The reading and the candidates have the okurigana. For a word converted
+// again in its line, the candidates also have the text after it, the same for
+// each (AfterLength), which the reading does not:
+//
+//	{"hiragana": "どうき", "candidates": ["動悸は何だったのだろう", "動機は何だったのだろう"]}
+//
+// Of a server without the
 // request, the scores are those of its own conversions. One that only ranks
 // answers /api/kanji/convert with {"candidates": []}. tools/mitsume-server
 // is a server with these and the next.
@@ -82,6 +88,10 @@ const missingFor = time.Minute
 // DefaultName is the server in the errors by default.
 const DefaultName = "convserver"
 
+// DefaultAfterLength is Params.AfterLength by default for a server on the
+// local machine.
+const DefaultAfterLength = 10
+
 // Params are the settings of the dictionary.
 type Params struct {
 	// URL of the server (default DefaultURL).
@@ -102,6 +112,12 @@ type Params struct {
 	// text begins at the same character while some words are typed, for a
 	// server that keeps what its model has read.
 	ContextLength *int
+	// AfterLength is how many characters of the text after a word converted
+	// again go to a server with /api/kanji/rank, to rank its candidates
+	// (engine.AfterRanker; new(0) for none). The default is 10 for a server
+	// on the local machine, and none for another one, as for ContextLength:
+	// a model reads them once for each candidate.
+	AfterLength *int
 	// OkuriAri converts readings with okurigana too (off by default): the
 	// stem and the okurigana typed as a phrase after the text before them
 	// ("おおい" after "人が"), and the stems of the candidates that end with
@@ -163,6 +179,9 @@ func New(p Params) *Dictionary {
 		p.Candidates = 5
 	}
 	p.ContextLength = new(server.ContextLength(p.URL, p.ContextLength))
+	if p.AfterLength == nil {
+		p.AfterLength = new(min(DefaultAfterLength, server.ContextLength(p.URL, nil)))
+	}
 	if p.Timeout <= 0 {
 		p.Timeout = time.Second
 	}
@@ -257,6 +276,13 @@ func (d *Dictionary) LookupRank(ctx context.Context, typ engine.HenkanType, word
 // the scores that the server gives to each after before (/api/kanji/rank).
 // Of a server without it, they are those of LookupRank.
 func (d *Dictionary) RankCandidates(ctx context.Context, typ engine.HenkanType, word, okuri, before string, candidates []string) ([]engine.Ranked, error) {
+	return d.RankCandidatesAfter(ctx, typ, word, okuri, before, "", candidates)
+}
+
+// RankCandidatesAfter is RankCandidates of a word with after after it: the
+// scores are those of each candidate and the start of after
+// (Params.AfterLength).
+func (d *Dictionary) RankCandidatesAfter(ctx context.Context, typ engine.HenkanType, word, okuri, before, after string, candidates []string) ([]engine.Ranked, error) {
 	if d.noRank.is() {
 		return d.LookupRank(ctx, typ, word, okuri, before)
 	}
@@ -264,11 +290,12 @@ func (d *Dictionary) RankCandidates(ctx context.Context, typ engine.HenkanType, 
 	if !ok {
 		return nil, nil
 	}
+	after = model.After(after, *d.p.AfterLength)
 	var words, full []string
 	for _, c := range candidates {
 		if model.Writable(c) {
 			words = append(words, c)
-			full = append(full, c+okurigana)
+			full = append(full, c+okurigana+after)
 		}
 	}
 	if len(words) == 0 {
@@ -429,7 +456,7 @@ func (d *Dictionary) CompleteContext(ctx context.Context, reading, before string
 
 var (
 	_ engine.OkuriDictionary  = (*Dictionary)(nil)
-	_ engine.CandidateRanker  = (*Dictionary)(nil)
+	_ engine.AfterRanker      = (*Dictionary)(nil)
 	_ engine.ReadingRanker    = (*Dictionary)(nil)
 	_ engine.ContextCompleter = (*Dictionary)(nil)
 )

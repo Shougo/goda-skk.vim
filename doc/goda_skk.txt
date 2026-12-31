@@ -186,6 +186,10 @@ method is enabled.
 		reading (<C-h>) from a candidate is to its own.  With
 		|goda-skk-llama|, the reading that suits the text around it
 		is first; otherwise, that whose entry has the word highest.
+		With |goda-skk-mitsume| in |goda-skk-blend|, the text after
+		the word orders its candidates too (どうき before "は何だった
+		のだろう": 動機), but not those of a conversion that goes back
+		to choosing them as they were.
 		Without
 		candidates, the word is registered.  In Normal mode, it is the
 		longest word that they have at the cursor, on a kanji. >vim
@@ -859,6 +863,13 @@ convserver.New({params})                                 *goda-skk-convserver*
 				sent with it (new(0) for none; default
 				40 for a server on the local machine,
 				none for another one)
+		AfterLength	characters of the text after a word
+				converted again
+				(<Plug>(goda-skk-reconvert)) sent to
+				rank its candidates, to a server with
+				|goda-skk-rank-api| (new(0) for none;
+				default 10 for a server on the local
+				machine, none for another one)
 		OkuriAri	convert readings with okurigana too
 				(default false): the stem and the
 				okurigana typed, as a phrase after the
@@ -909,6 +920,16 @@ convserver.New({params})                                 *goda-skk-convserver*
 		its probability, or as near to it as the model has (Blend
 		adds it to others, so that its scale counts), or null for a
 		candidate that the model cannot score.
+		For a word converted again in its line
+		(<Plug>(goda-skk-reconvert)), each candidate has the start of
+		the text after it too (AfterLength), which "hiragana" does
+		not: the word that suits it is likelier with it (動機, not
+		動悸 or 同期):
+>
+	{"hiragana": "どうき",
+	 "candidates": ["動悸は何だったのだろう",
+	                "動機は何だったのだろう"]}
+<
 		A server without it (404) is not asked for it for a minute,
 		and the scores are those of its own conversions, as before:
 		karukan-server and sweet-server.  With DoubtMargin, the same
@@ -1549,6 +1570,14 @@ Converting ahead (AutoHenkanDelay) and TypoCorrection ask it about the
 candidates of the dictionary files and the user dictionary. >go
 	RankCandidates(ctx context.Context, typ engine.HenkanType,
 	word, okuri, before string, candidates []string)
+	([]engine.Ranked, error)
+<
+An engine.CandidateRanker that also has this method is an engine.AfterRanker:
+it is called instead of RankCandidates for a word converted again in its line
+(<Plug>(goda-skk-reconvert)), with the text after it there (after its
+okurigana; never "", 40 characters at most). >go
+	RankCandidatesAfter(ctx context.Context, typ engine.HenkanType,
+	word, okuri, before, after string, candidates []string)
 	([]engine.Ranked, error)
 <
 A dictionary that also has this method is an engine.Scorer: wrapped with

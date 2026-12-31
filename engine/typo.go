@@ -488,7 +488,7 @@ func (l *library) lookupTypos(ctx context.Context, readings []typoReading, befor
 			if _, ok := rd.(CandidateRanker); ok {
 				local = l.localCandidates(ctx, r.reading)
 			}
-			ranked, err = lookupRank(ctx, rd, OkuriNasi, r.reading, "", text, local)
+			ranked, err = lookupRank(ctx, rd, OkuriNasi, r.reading, "", text, "", local)
 			l.keep(prefetchKey{index: index, rank: true, typ: OkuriNasi, word: r.reading, before: text}, local, ranked, err)
 			if len(ranked) == 0 {
 				silent++

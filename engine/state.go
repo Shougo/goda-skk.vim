@@ -112,6 +112,9 @@ type state struct {
 	// part: what is converted replaces a word of a conversion before
 	// (reconvertPart).
 	part *partFix
+	// after is the text after what is converted again in its line ("":
+	// unknown, as for a reading typed).
+	after string
 }
 
 // reset puts the state back to direct input, keeping the converter and the

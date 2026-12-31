@@ -78,7 +78,7 @@ func (l *library) prefetch(word, before string) {
 			key.rank = true
 			go func() {
 				defer close(call.done)
-				call.ranked, call.err = lookupRank(ctx, rd, OkuriNasi, word, "", before, call.cands)
+				call.ranked, call.err = lookupRank(ctx, rd, OkuriNasi, word, "", before, "", call.cands)
 			}()
 		case prefetches(d):
 			go func() {

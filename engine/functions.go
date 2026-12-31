@@ -341,7 +341,7 @@ func startHenkan(c *Context) {
 	c.startTypoAttempt()
 	c.lib.trace = nil
 	var fellBack bool
-	s.candidates, fellBack = c.lib.lookupFallback(c.ctx, s.mode.henkanType(), s.word, s.okuri(), c.before)
+	s.candidates, fellBack = c.lib.lookupAfter(c.ctx, s.mode.henkanType(), s.word, s.okuri(), c.before, s.after)
 	s.trace, c.lib.trace = c.lib.trace, nil
 	if c.cfg.TypoCorrection {
 		// Corrected when no dictionary but a Fallback one has the

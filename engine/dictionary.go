@@ -70,11 +70,26 @@ type CandidateRanker interface {
 	RankCandidates(ctx context.Context, typ HenkanType, word, okuri, before string, candidates []string) ([]Ranked, error)
 }
 
-// lookupRank asks rd to rank: a CandidateRanker, the candidates cands.
-func lookupRank(ctx context.Context, rd RankDictionary, typ HenkanType, word, okuri, before string, cands []string) ([]Ranked, error) {
+// AfterRanker is a CandidateRanker that can also tell by the text after the
+// reading (dictionary/convserver: 動機 before "は何だったのだろう", 同期
+// before "は三人いる"): RankCandidatesAfter is called instead of
+// RankCandidates when that is known, for what is converted again in its line
+// (goda_skk#reconvert()), as nothing is after a reading being typed. after is
+// not "", and begins right after the word, with its okurigana.
+type AfterRanker interface {
+	CandidateRanker
+	RankCandidatesAfter(ctx context.Context, typ HenkanType, word, okuri, before, after string, candidates []string) ([]Ranked, error)
+}
+
+// lookupRank asks rd to rank: a CandidateRanker, the candidates cands, and an
+// AfterRanker, before after ("": unknown).
+func lookupRank(ctx context.Context, rd RankDictionary, typ HenkanType, word, okuri, before, after string, cands []string) ([]Ranked, error) {
 	if cr, ok := rd.(CandidateRanker); ok {
 		if len(cands) == 0 {
 			return nil, nil
+		}
+		if ar, ok := rd.(AfterRanker); ok && after != "" {
+			return ar.RankCandidatesAfter(ctx, typ, word, okuri, before, after, cands)
 		}
 		return cr.RankCandidates(ctx, typ, word, okuri, before, cands)
 	}
@@ -343,14 +358,15 @@ func (l *library) lookup(ctx context.Context, typ HenkanType, word string, befor
 // lookupOkuri is lookup with the okurigana typed of a reading with
 // okurigana, for an OkuriDictionary ("": unknown).
 func (l *library) lookupOkuri(ctx context.Context, typ HenkanType, word, okuri string, before func() string) []string {
-	out, _ := l.lookupWith(ctx, typ, word, okuri, false, before)
+	out, _ := l.lookupAfter(ctx, typ, word, okuri, before, "")
 	return out
 }
 
-// lookupFallback is lookupOkuri, and whether the candidates are those of a
+// lookupAfter is lookupOkuri with the text after the reading, for an
+// AfterRanker ("": unknown), and whether the candidates are those of a
 // Fallback dictionary, the others giving none.
-func (l *library) lookupFallback(ctx context.Context, typ HenkanType, word, okuri string, before func() string) ([]string, bool) {
-	return l.lookupWith(ctx, typ, word, okuri, false, before)
+func (l *library) lookupAfter(ctx context.Context, typ HenkanType, word, okuri string, before func() string, after string) ([]string, bool) {
+	return l.lookupWith(ctx, typ, word, okuri, false, before, after)
 }
 
 // lookupBlocks is lookup of a reading with okurigana typed with okuri for
@@ -358,17 +374,17 @@ func (l *library) lookupFallback(ctx context.Context, typ HenkanType, word, okur
 // looked up as without it. The completion splits a reading every way, at
 // every key: an OkuriDictionary (karukan) would be asked for each.
 func (l *library) lookupBlocks(ctx context.Context, word, okuri string) []string {
-	out, _ := l.lookupWith(ctx, OkuriAri, word, okuri, true, nil)
+	out, _ := l.lookupWith(ctx, OkuriAri, word, okuri, true, nil, "")
 	return out
 }
 
-// lookupWith is lookupFallback, okuri for the okuri blocks only with
+// lookupWith is lookupAfter, okuri for the okuri blocks only with
 // blocksOnly.
-func (l *library) lookupWith(ctx context.Context, typ HenkanType, word, okuri string, blocksOnly bool, before func() string) ([]string, bool) {
+func (l *library) lookupWith(ctx context.Context, typ HenkanType, word, okuri string, blocksOnly bool, before func() string, after string) ([]string, bool) {
 	if !blocksOnly {
 		l.interruptReview()
 	}
-	q := lookupQuery{l: l, typ: typ, word: word, okuri: okuri, typed: okuri}
+	q := lookupQuery{l: l, typ: typ, word: word, okuri: okuri, typed: okuri, after: after}
 	x := lookupScratch{before: before, seen: map[string]int{}, learned: map[string]bool{}}
 	if blocksOnly {
 		q.typed = ""
@@ -426,6 +442,8 @@ type lookupQuery struct {
 	okuri string
 	// typed: the okurigana for the dictionaries that convert with it.
 	typed string
+	// after: the text after the reading ("": unknown), for an AfterRanker.
+	after string
 	// name: that of the dictionary looked up, for trace; index: its
 	// index in library.all(), for the calls made ahead (prefetch).
 	name  string
@@ -629,10 +647,11 @@ func (q *lookupQuery) rank(ctx context.Context, f *lookupFound, x *lookupScratch
 	var err error
 	key := prefetchKey{index: q.index, rank: true, typ: q.typ, word: q.word, before: x.beforeText()}
 	cands := candidateWords(f.out)
-	if call, ok := q.l.prefetchedRank(ctx, key, rd, cands); ok {
+	// What was asked ahead was without the text after.
+	if call, ok := q.l.prefetchedRank(ctx, key, rd, cands); ok && q.after == "" {
 		ranked, err = call.ranked, call.err
 	} else {
-		ranked, err = lookupRank(ctx, rd, q.typ, q.word, o, x.beforeText(), cands)
+		ranked, err = lookupRank(ctx, rd, q.typ, q.word, o, x.beforeText(), q.after, cands)
 	}
 	f.trace.took(name, start)
 	q.l.report(err)

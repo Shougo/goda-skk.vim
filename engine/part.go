@@ -119,10 +119,11 @@ type partFix struct {
 	text  string
 }
 
-// reconvertPart converts the word w of the conversion i as if typed alone.
+// reconvertPart converts the word w of the conversion i, before after, as if
+// typed alone.
 // Vim deleted it, and the cursor is where it was. The candidate replaced
 // comes second: it is known to be wrong.
-func reconvertPart(c *Context, i int, w phrasePart) {
+func reconvertPart(c *Context, i int, w phrasePart, after string) {
 	s := &c.state
 	if i < 0 || i >= len(c.lib.conversions) || w.reading == "" || s.typed() {
 		return
@@ -136,7 +137,7 @@ func reconvertPart(c *Context, i int, w phrasePart) {
 	if w.okuri != "" {
 		s.mode, s.okuriFeed = modeOkuriAri, w.okuri
 	}
-	s.part = &partFix{r, w.start, text}
+	s.part, s.after = &partFix{r, w.start, text}, after
 	startHenkan(c)
 	if cs := s.candidates; len(cs) > 1 && candidateText(cs[0], affixNone)+w.okuri == text {
 		cs[0], cs[1] = cs[1], cs[0]

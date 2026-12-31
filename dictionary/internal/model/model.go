@@ -55,6 +55,13 @@ func SteadyContext(before string, n int) string {
 	return server.Tail(before, n)
 }
 
+// After is the start of after for the model, n characters at most, cleaned as
+// Context.
+func After(after string, n int) string {
+	r := []rune(clean(after))
+	return string(r[:min(len(r), n)])
+}
+
 func clean(before string) string {
 	return strings.Map(func(r rune) rune {
 		switch {

@@ -444,6 +444,26 @@ func TestRankCandidates(t *testing.T) {
 			t.Errorf("%s: %v %v, asked %s %+v", tc.word, ranked, err, path, got)
 		}
 	}
+	// The start of the text after, unless not to be sent.
+	for _, tc := range []struct {
+		length *int
+		want   []string
+	}{
+		{nil, []string{"書くと、あいうえおかきく", "掻くと、あいうえおかきく", "描くと、あいうえおかきく"}},
+		{new(2), []string{"書くと、", "掻くと、", "描くと、"}},
+		{new(0), []string{"書く", "掻く", "描く"}},
+	} {
+		d := New(Params{URL: srv.URL, AfterLength: tc.length})
+		ranked, err := d.RankCandidatesAfter(t.Context(), engine.OkuriAri, "かk", "く", "", "と、あいう\uEE00えおかきくけこ", []string{"書", "掻", "描"})
+		if err != nil || !slices.Equal(ranked, want) || got.Hiragana != "かく" || !slices.Equal(got.Candidates, tc.want) {
+			t.Errorf("after: %v %v, asked %+v, want %q", ranked, err, got, tc.want)
+		}
+	}
+	for url, want := range map[string]int{"http://localhost:1": DefaultAfterLength, "http://192.0.2.1:1": 0} {
+		if n := *New(Params{URL: url}).p.AfterLength; n != want {
+			t.Errorf("%s: AfterLength %d, want %d", url, n, want)
+		}
+	}
 	// Which score is of which is not known.
 	if ranked, err := d.RankCandidates(t.Context(), engine.OkuriNasi, "しこう", "", "", []string{"思考", "施行"}); ranked != nil || err == nil {
 		t.Errorf("3 scores for 2: %v %v", ranked, err)
