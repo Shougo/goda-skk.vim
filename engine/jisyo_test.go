@@ -129,6 +129,13 @@ func TestConvertNumber(t *testing.T) {
 		{"#8", "2026", "MMXXVI"},
 		{"#9歩", "34ふ", "３四歩"},
 		{"#1月#1日", "10がつ26にち", "１０月２６日"},
+		// The digits as typed: the leading zeros, and those past 64 bits
+		// (#273 of skkeleton).
+		{"第#1回", "だい007かい", "第００７回"},
+		{"第#2回", "だい007かい", "第〇〇七回"},
+		{"第#1回", "だい12345678901234567890123かい", "第１２３４５６７８９０１２３４５６７８９０１２３回"},
+		{"第#2回", "だい12345678901234567890123かい", "第一二三四五六七八九〇一二三四五六七八九〇一二三回"},
+		{"第#3回", "だい12345678901234567890123かい", "第12345678901234567890123回"},
 	} {
 		if got := convertNumber(tc.pattern, tc.word); got != tc.want {
 			t.Errorf("%q %q: %q, want %q", tc.pattern, tc.word, got, tc.want)

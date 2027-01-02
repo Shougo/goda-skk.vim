@@ -993,15 +993,18 @@ func convertNumber(pattern, word string) string {
 		}
 		n := nums[i]
 		i++
-		v, err := strconv.ParseUint(n, 10, 64)
-		if err != nil {
-			return n
-		}
+		// Digit by digit: as many as typed.
 		switch f {
 		case "#1":
 			return zenkakuDigits(n)
 		case "#2":
 			return kanjiDigits(n)
+		}
+		v, err := strconv.ParseUint(n, 10, 64)
+		if err != nil {
+			return n
+		}
+		switch f {
 		case "#3":
 			return kanjiNumber(v)
 		case "#5":
